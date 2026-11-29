@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>eu.hansolo.rag</groupId>
+        <artifactId>rag-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>rag-demo-liberty</artifactId>
+    <packaging>pom</packaging>
+    <name>Jakarta RAG - Open Liberty demo</name>
+    <description>Runs the same rag-demo WAR as the Payara Micro example on Open Liberty. No application code lives here, only the server configuration. The WAR is read directly from ../payara-micro/target, so run "mvn package" in the project root first.</description>
+
+    <properties>
+        <!-- Both versions were verified by hand on 2026-11-29 (liberty:create and liberty:install-feature worked, the demo ran) -->
+        <liberty.maven.plugin.version>3.12.0</liberty.maven.plugin.version>
+        <liberty.runtime.version>26.0.0.8</liberty.runtime.version>
+    </properties>
+
+    <build>
+        <plugins>
+            <!-- Usage (after "mvn package" in the project root): see start-liberty.sh. Do not use liberty:run here, it tries to deploy this pom module as an application. -->
+            <plugin>
+                <groupId>io.openliberty.tools</groupId>
+                <artifactId>liberty-maven-plugin</artifactId>
+                <version>${liberty.maven.plugin.version}</version>
+                <configuration>
+                    <serverName>ragDemo</serverName>
+                    <runtimeArtifact>
+                        <groupId>io.openliberty</groupId>
+                        <artifactId>openliberty-kernel</artifactId>
+                        <version>${liberty.runtime.version}</version>
+                        <type>zip</type>
+                    </runtimeArtifact>
+                    <bootstrapProperties>
+                        <rag.demo.war>${project.basedir}/../payara-micro/target/rag-demo.war</rag.demo.war>
+                    </bootstrapProperties>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>eu.hansolo.rag</groupId>
+        <artifactId>rag-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>rag-demo-glassfish</artifactId>
+    <packaging>pom</packaging>
+    <name>Jakarta RAG - GlassFish demo</name>
+    <description>Unpacks the Eclipse GlassFish distribution into target/glassfish-server. The demo WAR is deployed by start-glassfish.sh. No application code lives here. The plugin is deliberately not bound to a lifecycle phase, so "mvn package" in the project root does not download GlassFish.</description>
+
+    <properties>
+        <!-- Verified by hand on 2026-11-29 (the distribution was unpacked from Maven and the demo ran). GlassFish 8 needs JDK 21 or higher. -->
+        <glassfish.version>8.0.3</glassfish.version>
+    </properties>
+
+    <build>
+        <plugins>
+            <!-- Usage: see start-glassfish.sh (mvn -f examples/glassfish/pom.xml dependency:unpack) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <configuration>
+                    <artifactItems>
+                        <artifactItem>
+                            <groupId>org.glassfish.main.distributions</groupId>
+                            <artifactId>glassfish</artifactId>
+                            <version>${glassfish.version}</version>
+                            <type>zip</type>
+                            <outputDirectory>${project.build.directory}/glassfish-server</outputDirectory>
+                        </artifactItem>
+                    </artifactItems>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<server description="Jakarta RAG demo on Open Liberty">
+    <featureManager>
+        <!-- CDI 4.1, RESTful Web Services 4.0 and JNDI come with the web profile -->
+        <feature>webProfile-11.0</feature>
+        <!-- MicroProfile Config is not part of the web profile -->
+        <feature>mpConfig-3.1</feature>
+    </featureManager>
+
+    <httpEndpoint id="defaultHttpEndpoint" host="*" httpPort="9080" httpsPort="9443"/>
+
+    <!-- ${rag.demo.war} is written to bootstrap.properties by the liberty-maven-plugin (see pom.xml) -->
+    <webApplication id="rag-demo" location="${rag.demo.war}" contextRoot="/rag-demo"/>
+</server>
