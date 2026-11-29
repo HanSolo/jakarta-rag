@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>eu.hansolo.rag</groupId>
+        <artifactId>rag-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>rag-cdi-weld-test</artifactId>
+    <name>Jakarta RAG - CDI tests with Weld</name>
+    <description>Container tests of RagExtension (default beans are registered, user beans win). Only built with -Pweld. The versions of Weld, weld-junit5, CDI API and SmallRye Config are the combination that langchain4j-cdi uses for its own portable extension tests, not verified here.</description>
+
+    <properties>
+        <version.weld>5.1.7.Final</version.weld>
+        <weld-junit5.version>4.0.6.Final</weld-junit5.version>
+        <cdi-api.version>4.0.1</cdi-api.version>
+        <smallrye-config.version>3.8.1</smallrye-config.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>eu.hansolo.rag</groupId>
+            <artifactId>rag-cdi-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.enterprise</groupId>
+            <artifactId>jakarta.enterprise.cdi-api</artifactId>
+            <version>${cdi-api.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.microprofile.config</groupId>
+            <artifactId>microprofile-config-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.smallrye.config</groupId>
+            <artifactId>smallrye-config</artifactId>
+            <version>${smallrye-config.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.jboss.weld</groupId>
+            <artifactId>weld-junit5</artifactId>
+            <version>${weld-junit5.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.jboss.weld</groupId>
+            <artifactId>weld-core-impl</artifactId>
+            <version>${version.weld}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

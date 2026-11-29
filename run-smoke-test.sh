@@ -30,6 +30,20 @@ LOG="target/smoke-$SERVER.log"
 
 mkdir -p target
 
+# A WAR built without -Ppdf / -Pword does not contain the parser libraries, the matching tests would wait for minutes and then fail.
+# The start scripts only build a WAR if none exists, so check it here (skipped if there is no WAR yet, it is built without profiles then).
+DEMO_WAR="examples/payara-micro/target/rag-demo.war"
+if [[ -f "$DEMO_WAR" ]]; then
+    if [[ "${RAG_TEST_PDF:-false}" == "true" ]] && ! unzip -l "$DEMO_WAR" | grep -qi "pdfbox"; then
+        echo "RAG_TEST_PDF=true, but $DEMO_WAR has no PDFBox. Build it with: mvn clean package -Ppdf" >&2
+        exit 1
+    fi
+    if [[ "${RAG_TEST_WORD:-false}" == "true" ]] && ! unzip -l "$DEMO_WAR" | grep -qi "poi"; then
+        echo "RAG_TEST_WORD=true, but $DEMO_WAR has no Apache POI. Build it with: mvn clean package -Pword" >&2
+        exit 1
+    fi
+fi
+
 if curl -s -o /dev/null "http://localhost:$PORT/"; then
     echo "Something is already listening on port $PORT, stop it first." >&2
     exit 1

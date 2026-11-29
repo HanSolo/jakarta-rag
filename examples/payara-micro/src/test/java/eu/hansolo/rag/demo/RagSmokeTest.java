@@ -63,6 +63,7 @@ class RagSmokeTest {
         assumeTrue(!BASE_URL.isEmpty(), "rag.base-url is not set");
         final String body = waitForBody("/api/rag/search-scored?q=" + encode("opening hours"), "\"score\"", Duration.ofSeconds(120));
         assertTrue(body.contains("\"score\":") && body.contains("08:00 to 17:00"), "Expected scored segments, got: " + body);
+        assertTrue(body.contains("\"source\":\"pond-handbook.md\""), "Expected the source file name of the segment, got: " + body);
     }
 
     @Test
@@ -72,6 +73,7 @@ class RagSmokeTest {
         waitForBody("/api/rag/search?q=" + encode("opening hours"), "08:00 to 17:00", Duration.ofSeconds(120));
         final String answer = get("/api/rag/ask?q=" + encode("When is the pond office open on Saturdays?")).body();
         assertTrue(answer.contains("09:00"), "Expected the Saturday opening time in the answer, got: " + answer);
+        assertTrue(answer.contains("Sources: ") && answer.contains("pond-handbook.md"), "Expected the source file at the end of the answer, got: " + answer);
     }
 
     // Ingestion runs asynchronously at startup, so the documents may not be searchable yet: poll until the text shows up

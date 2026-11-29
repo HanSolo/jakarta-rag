@@ -50,6 +50,13 @@
                 <module>examples/cdi-default</module>
             </modules>
         </profile>
+        <!-- mvn -Pweld test adds the container tests of the extension (Weld). Off by default so that a normal build needs no Weld libraries. -->
+        <profile>
+            <id>weld</id>
+            <modules>
+                <module>rag-cdi-weld-test</module>
+            </modules>
+        </profile>
     </profiles>
 
     <dependencyManagement>

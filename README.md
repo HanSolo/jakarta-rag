@@ -12,7 +12,7 @@ A thin CDI layer that gives Jakarta EE applications an "Easy RAG" experience on 
 | `rag-cdi-easy` | `eu.hansolo.rag.easy` | Default in-memory store, in-process ONNX embedding model (all-MiniLM-L6-v2) and startup ingestion of a folder. |
 | `rag-cdi-pdf` | `eu.hansolo.rag.pdf` | Opt-in PDF support (text layer, via Apache PDFBox). Verified on all four servers. |
 | `rag-cdi-word` | `eu.hansolo.rag.word` | Opt-in Word support (`docx`, `doc`, via Apache POI). Verified on all four servers. |
-| `examples/payara-micro` | `eu.hansolo.rag.demo` | WAR with `/api/rag/search` (retrieval only), `/api/rag/search-scored` (retrieval with scores) and `/api/rag/ask` (Ollama + RAG). Verified on Payara Micro. Also holds the smoke test. |
+| `examples/payara-micro` | `eu.hansolo.rag.demo` | WAR with `/api/rag/search` (retrieval only), `/api/rag/search-scored` (retrieval with scores and source file names) and `/api/rag/ask` (Ollama + RAG, the answer ends with the source files). Verified on Payara Micro. Also holds the smoke test. |
 | `examples/liberty` | – | No code. Runs the same WAR on Open Liberty (`server.xml` with `webProfile-11.0` and `mpConfig-3.1`). Verified. |
 | `examples/wildfly` | – | No code. Provisions a trimmed WildFly with Galleon and runs the same WAR. Verified. |
 | `examples/glassfish` | – | No code. Unpacks Eclipse GlassFish 8 and runs the same WAR. Verified. |
@@ -113,6 +113,31 @@ RAG_TEST_WORD=true ./run-smoke-test.sh payara
 ```
 
 Manual check: `curl -G "http://localhost:8080/rag-demo/api/rag/search" --data-urlencode "q=How much does a night tour cost?"` should return the segment with "8 EUR per person". POI is a large library and brings its own XML libraries. It was checked on all four servers (also together with `-Ppdf`) and no library clashes showed up. If the segment is missing, run `./score-check.sh` and check the scores against `rag.min-score`.
+
+## Persistent embedding store
+
+The default store is in memory: everything is ingested again at every start and forgotten at shutdown. For anything real, produce your own `EmbeddingStore<TextSegment>` bean. Your bean wins, `rag-cdi-easy` registers its in-memory store only if the application has none. **Untested sketch** (the dependency `dev.langchain4j:langchain4j-pgvector` and the builder methods are from memory, check them against your LangChain4j version; all-MiniLM-L6-v2 vectors have 384 dimensions):
+
+```java
+@ApplicationScoped
+public class StoreProducer {
+    @Produces @ApplicationScoped
+    public EmbeddingStore<TextSegment> embeddingStore() {
+        return PgVectorEmbeddingStore.builder().host("localhost").port(5432).database("rag").user("rag").password("secret").table("segments").dimension(384).build();
+    }
+}
+```
+
+**Watch out for duplicates:** the startup ingestion does not check what is already in the store. With a persistent store, every start adds all segments again. Ingest once, then set `rag.ingest.on-startup=false`, or call `EasyRagIngestor.ingest(Path)` yourself when the documents change. A smarter variant (skip files that are already ingested) is not written yet.
+
+## Unit tests
+
+```
+mvn test                 # unit tests of rag-cdi-core: parser registry, configuration
+mvn -Pweld test          # additionally the container tests of the extension (Weld), see below
+```
+
+The unit tests need no server and no Ollama. The Weld tests (`rag-cdi-weld-test`) check that the default retriever and augmentor are registered and that your own beans win. They use the combination Weld 5.1.7, weld-junit5 4.0.6, CDI API 4.0.1 and SmallRye Config 3.8.1 that langchain4j-cdi uses for its own extension tests. Both pass (`mvn clean verify` and `mvn -Pweld test`). The Weld tests stay in a profile so that a normal build needs no Weld libraries.
 
 ## Smoke tests
 
