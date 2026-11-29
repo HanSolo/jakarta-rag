@@ -1,6 +1,6 @@
 # Draft issue for https://github.com/langchain4j/langchain4j-cdi
 
-Uses the repository's feature request template (title prefix `[FEATURE] `). Statements about langchain4j-cdi below were checked against the source of the `main` branch zip (CLAUDE.md, `CdiLookupHelper`, `CommonAIServiceCreator`, `RegisterAIService`, the `*-car-booking` examples). Not yet tested: whether the prototype's default beans work with `"#default"` (see question 2).
+Uses the repository's feature request template (title prefix `[FEATURE] `). Statements about langchain4j-cdi below were checked against the source of the `main` branch zip (CLAUDE.md, `CdiLookupHelper`, `CommonAIServiceCreator`, `RegisterAIService`, the `*-car-booking` examples). The `"#default"` wiring was tested against langchain4j-cdi 1.3.4 on Payara Micro (see question 2).
 
 ---
 
@@ -26,12 +26,12 @@ An optional module, with no change to the existing modules, that offers the same
 
 **Additional context**
 
-Prototype: https://github.com/HanSolo/jakarta-rag (Apache-2.0). The same unchanged WAR (JAX-RS resource, retrieval, Ollama-backed AI service) passes a scripted smoke test on Payara Micro, Open Liberty 26.0.0.x (`webProfile-11.0` + `mpConfig-3.1`), WildFly 41 and GlassFish 8.0.3 with LangChain4j 1.18.1 (first verified with 1.0.1): search over Markdown, text, PDF and Word, and an LLM answer that is grounded in the documents, with a question outside them declined. `rag.min-score=0.6` filters unrelated questions, the same value as in your examples. Within one topic, unrelated segments can still pass the threshold. Not tested: Helidon and Quarkus.
+Prototype: https://github.com/HanSolo/jakarta-rag (Apache-2.0). The same unchanged WAR (JAX-RS resource, retrieval, Ollama-backed AI service) passes a scripted smoke test on Payara Micro, Open Liberty 26.0.0.x (`webProfile-11.0` + `mpConfig-3.1`), WildFly 41 and GlassFish 8.0.3 with LangChain4j 1.18.1 (first verified with 1.0.1): search over Markdown, text, PDF and Word, and an LLM answer that is grounded in the documents, with a question outside them declined. `rag.min-score=0.6` filters unrelated questions, the same value as in your examples. Within one topic, unrelated segments can still pass the threshold. Not tested: Helidon. Quarkus is out of scope for the portable extension, because ArC does not support portable extensions (a build-compatible variant would be a separate piece of work, and Quarkus LangChain4j has its own Easy RAG).
 
 Open questions:
 
 1. **Scope.** Does this belong in langchain4j-cdi as new modules? CONTRIBUTING asks to discuss large features first, so I am asking before opening a PR.
-2. **Wiring.** `CdiLookupHelper` already resolves `"#default"` with `lookup.select(type)`, so `@RegisterAIService(retrievalAugmentorName = "#default")` should pick up the unnamed default beans of the prototype. I have not tested this yet. I do not propose changing the blank default (blank means "ignore"), because that would be a breaking change. Is explicit `"#default"` the intended way?
+2. **Wiring.** `CdiLookupHelper` resolves `"#default"` with `lookup.select(type)`. I tested it: with langchain4j-cdi 1.3.4 on Payara Micro (LangChain4j 1.18.1), `@RegisterAIService(chatModelName = "chat-model", retrievalAugmentorName = "#default")` on an interface with no retriever configuration picks up the unnamed default `RetrievalAugmentor` bean of the prototype. The AI service returns `Result<String>` and `sources()` is not empty, so the retrieved segments reached the prompt (`examples/cdi-default` in the prototype, `./run-cdi-test.sh`). Not tested on the other three servers or on the main branch. I do not propose changing the blank default (blank means "ignore"), because that would be a breaking change. Is explicit `"#default"` the intended way?
 3. **Config prefix.** `rag.*` (short, matches the Quarkus style) or the existing `dev.langchain4j.cdi.plugin.*` convention?
 4. **Mechanism.** Portable extension, or producers plus the existing SPI? The prototype uses a portable extension because it needs to register beans only when the application has none.
 5. **Dependencies.** CONTRIBUTING asks to avoid new dependencies. The core needs none beyond LangChain4j, and PDF/Word are opt-in modules. Is that acceptable, or should they live in a separate repository?

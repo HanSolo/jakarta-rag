@@ -138,6 +138,16 @@ Without `rag.min-score` the retriever always returns `rag.max-results` segments,
 
 The script prints the scores of relevant and irrelevant questions. Pick a threshold between the two groups and start the demo with it, for example `RAG_MIN_SCORE=0.5 ./start-payara.sh`.
 
+## Using it with langchain4j-cdi (`"#default"` test)
+
+`examples/cdi-default` checks that `@RegisterAIService(retrievalAugmentorName = "#default")` of [langchain4j-cdi](https://github.com/langchain4j/langchain4j-cdi) picks up the default `RetrievalAugmentor` of this project, without any retriever configuration. It is only built with `-Pcdi`, because it needs langchain4j-cdi. **Untested**, it needs Ollama:
+
+```
+./run-cdi-test.sh
+```
+
+The script builds the module, starts it on Payara Micro (needs `PAYARA_HOME` or `PAYARA_MICRO_JAR`), asks a question through the `@RegisterAIService` interface and checks that retrieved segments were added to the prompt (`sources > 0`). The langchain4j-cdi version is a property (`langchain4j.cdi.version`, default 1.3.4, unverified); override it with `LANGCHAIN4J_CDI_VERSION=1.6.0-SNAPSHOT ./run-cdi-test.sh` after building the main branch of langchain4j-cdi. If you get `NoSuchMethodError`, the LangChain4j version of this project (`-Dlangchain4j.version=...`) has to match the one langchain4j-cdi was built with.
+
 ## Known gaps / things to verify
 
 - `langchain4j.version` in the parent POM is 1.18.1. The smoke test (search, PDF, Word) passes with it on all four servers; `/ask` and `score-check.sh` were verified with 1.0.1 and should be rerun with 1.18.1. Override with `-Dlangchain4j.version=...` to try another version.

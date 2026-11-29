@@ -42,6 +42,16 @@
         </pluginManagement>
     </build>
 
+    <profiles>
+        <!-- mvn -Pcdi ... adds the langchain4j-cdi "#default" test module, see run-cdi-test.sh. Off by default because it needs langchain4j-cdi. -->
+        <profile>
+            <id>cdi</id>
+            <modules>
+                <module>examples/cdi-default</module>
+            </modules>
+        </profile>
+    </profiles>
+
     <dependencyManagement>
         <dependencies>
             <dependency>
