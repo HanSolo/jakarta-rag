@@ -2,7 +2,7 @@
 
 A thin CDI layer that gives Jakarta EE applications an "Easy RAG" experience on top of LangChain4j.
 
-**Status: verified by hand** on Payara Micro, Open Liberty, WildFly 41 and GlassFish 8.0.3 with LangChain4j 1.18.1 (search, PDF, Word; earlier 1.0.1), including the scripted smoke test and PDF support. Word and OCR are not covered yet.
+**Status: verified by hand** on Payara Micro, Open Liberty, WildFly 41 and GlassFish 8.0.3 with LangChain4j 1.18.1 (search, PDF, Word; earlier 1.0.1), including the scripted smoke test with PDF and Word support. OCR (scanned documents) is not covered.
 
 ## Modules
 
@@ -140,17 +140,17 @@ The script prints the scores of relevant and irrelevant questions. Pick a thresh
 
 ## Using it with langchain4j-cdi (`"#default"` test)
 
-`examples/cdi-default` checks that `@RegisterAIService(retrievalAugmentorName = "#default")` of [langchain4j-cdi](https://github.com/langchain4j/langchain4j-cdi) picks up the default `RetrievalAugmentor` of this project, without any retriever configuration. It is only built with `-Pcdi`, because it needs langchain4j-cdi. **Untested**, it needs Ollama:
+`examples/cdi-default` checks that `@RegisterAIService(retrievalAugmentorName = "#default")` of [langchain4j-cdi](https://github.com/langchain4j/langchain4j-cdi) picks up the default `RetrievalAugmentor` of this project, without any retriever configuration. It is only built with `-Pcdi`, because it needs langchain4j-cdi. Verified on Payara Micro with langchain4j-cdi 1.3.4 and LangChain4j 1.18.1 (needs Ollama):
 
 ```
 ./run-cdi-test.sh
 ```
 
-The script builds the module, starts it on Payara Micro (needs `PAYARA_HOME` or `PAYARA_MICRO_JAR`), asks a question through the `@RegisterAIService` interface and checks that retrieved segments were added to the prompt (`sources > 0`). The langchain4j-cdi version is a property (`langchain4j.cdi.version`, default 1.3.4, unverified); override it with `LANGCHAIN4J_CDI_VERSION=1.6.0-SNAPSHOT ./run-cdi-test.sh` after building the main branch of langchain4j-cdi. If you get `NoSuchMethodError`, the LangChain4j version of this project (`-Dlangchain4j.version=...`) has to match the one langchain4j-cdi was built with.
+The script builds the module, starts it on Payara Micro (needs `PAYARA_HOME` or `PAYARA_MICRO_JAR`), asks a question through the `@RegisterAIService` interface and checks that retrieved segments were added to the prompt (`sources > 0`). The langchain4j-cdi version is a property (`langchain4j.cdi.version`, default 1.3.4, verified); override it with `LANGCHAIN4J_CDI_VERSION=1.6.0-SNAPSHOT ./run-cdi-test.sh` after building the main branch of langchain4j-cdi. If you get `NoSuchMethodError`, the LangChain4j version of this project (`-Dlangchain4j.version=...`) has to match the one langchain4j-cdi was built with.
 
 ## Known gaps / things to verify
 
-- `langchain4j.version` in the parent POM is 1.18.1. The smoke test (search, PDF, Word) passes with it on all four servers; `/ask` and `score-check.sh` were verified with 1.0.1 and should be rerun with 1.18.1. Override with `-Dlangchain4j.version=...` to try another version.
+- `langchain4j.version` in the parent POM is 1.18.1. The smoke test (search, PDF, Word) passes with it on all four servers, `/ask` was verified on Payara Micro and `score-check.sh` gives the same scores as with 1.0.1. Override with `-Dlangchain4j.version=...` to try another version.
 - Plain text and Markdown are built in. PDF is an opt-in module (verified on all four servers). Word and other formats need a parser module of their own, not written yet.
 - Ingestion reads from the file system only, not from the classpath.
 - langchain4j-cdi already supports RAG, but explicitly: a retriever is configured under `dev.langchain4j.cdi.plugin.<beanName>` and attached with the `contentRetrieverName` attribute of `@RegisterAIService` (according to a community article, not tested here). The default beans of this project are not named, so they are probably not picked up by `@RegisterAIService` automatically. The demo does not use `@RegisterAIService`, it builds the AI service with `AiServices`.
