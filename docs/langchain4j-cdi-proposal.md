@@ -15,7 +15,7 @@ RAG already works with langchain4j-cdi, but every application has to rebuild the
 An optional module, with no change to the existing modules, that offers the same experience on any CDI 4.x server. I have a working prototype (about ten small classes, only LangChain4j types, no own RAG abstraction):
 
 1. **Core extension (portable CDI extension).** If the application provides no `ContentRetriever` or `RetrievalAugmentor` bean, it registers defaults (`EmbeddingStoreContentRetriever` wrapped in `DefaultRetrievalAugmentor`), built from the `EmbeddingModel` and `EmbeddingStore<TextSegment>` beans found at runtime. User beans always win. Settings via MicroProfile Config: `rag.enabled`, `rag.max-results` (3), `rag.min-score`.
-2. **Easy RAG module.** Registers an in-memory store and the in-process all-MiniLM-L6-v2 model if the application has none, and ingests `rag.source.path` at startup (async). Keys: `rag.source.extensions`, `rag.segment.size` (300), `rag.segment.overlap` (30).
+2. **Easy RAG module.** Registers an in-memory store and the in-process all-MiniLM-L6-v2 model if the application has none, and ingests `rag.source.path` at startup (async). Keys: `rag.source.extensions`, `rag.segment.size` (300), `rag.segment.overlap` (30). Every segment gets a source path and a file hash as metadata, so a restart with a persistent store skips unchanged files and replaces the segments of changed ones (`rag.ingest.skip-unchanged`, default true).
 3. **Per-extension parser SPI.** A `DocumentParserProvider` (file extensions → LangChain4j `DocumentParser`), found through ServiceLoader or a CDI bean. Plain text and Markdown are built in. PDF (PDFBox) and Word (Apache POI) are separate opt-in modules, each just a dependency.
 
 **Describe alternatives you've considered**
@@ -26,7 +26,7 @@ An optional module, with no change to the existing modules, that offers the same
 
 **Additional context**
 
-Prototype: https://github.com/HanSolo/jakarta-rag (Apache-2.0). The same unchanged WAR (JAX-RS resource, retrieval, Ollama-backed AI service) passes a scripted smoke test on Payara Micro, Open Liberty 26.0.0.x (`webProfile-11.0` + `mpConfig-3.1`), WildFly 41 and GlassFish 8.0.3 with LangChain4j 1.18.1 (first verified with 1.0.1): search over Markdown, text, PDF and Word, and an LLM answer that is grounded in the documents, with a question outside them declined. `rag.min-score=0.6` filters unrelated questions, the same value as in your examples. Within one topic, unrelated segments can still pass the threshold. Not tested: Helidon. Quarkus is out of scope for the portable extension, because ArC does not support portable extensions (a build-compatible variant would be a separate piece of work, and Quarkus LangChain4j has its own Easy RAG).
+Prototype: https://github.com/HanSolo/jakarta-rag (Apache-2.0). The same unchanged WAR (JAX-RS resource, retrieval, Ollama-backed AI service) passes a scripted smoke test on Payara Micro, Open Liberty 26.0.0.x (`webProfile-11.0` + `mpConfig-3.1`), WildFly 41 and GlassFish 8.0.3 with LangChain4j 1.18.1 (first verified with 1.0.1): search over Markdown, text, PDF and Word, and an LLM answer that is grounded in the documents, with a question outside them declined. `rag.min-score=0.6` filters unrelated questions, the same value as in your examples. Within one topic, unrelated segments can still pass the threshold. Tests: unit tests of the parser registry and the configuration, and Weld container tests (weld-junit5) that check that the defaults are registered, that user beans win and that unchanged files are not ingested twice. GitHub Actions runs `mvn verify` with the PDF and Word modules and the Weld tests, all green. Not tested: Helidon, and database stores such as pgvector (the skip-unchanged check was verified with the in-memory store only). Quarkus is out of scope for the portable extension, because ArC does not support portable extensions (a build-compatible variant would be a separate piece of work, and Quarkus LangChain4j has its own Easy RAG).
 
 Open questions:
 
@@ -41,6 +41,7 @@ Open questions:
 - Smoke test is script-based (no Arquillian/Testcontainers yet). Your integration test setup would be the right place for real tests.
 - PDF covers the text layer only (no OCR), Word covers `docx` and `doc`.
 - Ingestion reads the file system only, not the classpath.
+- Segments of files that were deleted from the source folder are not removed from a persistent store.
 - Only the in-memory embedding store is provided by default.
 - `rag.min-score` has no default in the library, because it depends on the embedding model and the documents.
 
