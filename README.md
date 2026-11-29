@@ -11,11 +11,12 @@ A thin CDI layer that gives Jakarta EE applications an "Easy RAG" experience on 
 | `rag-cdi-core` | `eu.hansolo.rag.cdi` | Portable CDI extension. Registers a default `ContentRetriever` and `RetrievalAugmentor` built from the `EmbeddingModel` and `EmbeddingStore<TextSegment>` beans. Your own beans always win. |
 | `rag-cdi-easy` | `eu.hansolo.rag.easy` | Default in-memory store, in-process ONNX embedding model (all-MiniLM-L6-v2) and startup ingestion of a folder. |
 | `rag-cdi-pdf` | `eu.hansolo.rag.pdf` | Opt-in PDF support (text layer, via Apache PDFBox). Verified on all four servers. |
-| `rag-cdi-word` | `eu.hansolo.rag.word` | Opt-in Word support (`docx`, `doc`, via Apache POI). **Untested.** |
+| `rag-cdi-word` | `eu.hansolo.rag.word` | Opt-in Word support (`docx`, `doc`, via Apache POI). Verified on all four servers. |
 | `examples/payara-micro` | `eu.hansolo.rag.demo` | WAR with `/api/rag/search` (retrieval only), `/api/rag/search-scored` (retrieval with scores) and `/api/rag/ask` (Ollama + RAG). Verified on Payara Micro. Also holds the smoke test. |
 | `examples/liberty` | – | No code. Runs the same WAR on Open Liberty (`server.xml` with `webProfile-11.0` and `mpConfig-3.1`). Verified. |
 | `examples/wildfly` | – | No code. Provisions a trimmed WildFly with Galleon and runs the same WAR. Verified. |
 | `examples/glassfish` | – | No code. Unpacks Eclipse GlassFish 8 and runs the same WAR. Verified. |
+| `examples/cdi-default` | `eu.hansolo.rag.cdidemo` | Only with `-Pcdi`. Checks that langchain4j-cdi's `@RegisterAIService(retrievalAugmentorName = "#default")` uses our default `RetrievalAugmentor`. Verified on Payara Micro. |
 
 ## Config (MicroProfile Config, env vars work too)
 
@@ -52,7 +53,7 @@ curl "http://localhost:9080/rag-demo/api/rag/search?q=opening+hours"
 curl -G "http://localhost:9080/rag-demo/api/rag/ask" --data-urlencode "q=Can I feed the ducks bread?"
 ```
 
-The script builds the project (if `examples/payara-micro/target/rag-demo.war` does not exist yet), then runs `liberty:create liberty:install-feature` from `examples/liberty` and starts the server with `examples/liberty/target/liberty/wlp/bin/server run ragDemo`. The versions of `liberty-maven-plugin` (3.12.0) and the Open Liberty runtime (26.0.0.8) in `examples/liberty/pom.xml` come from release notes, not from a test run. If a feature is not found, check the feature names in `server.xml`.
+The script builds the project (if `examples/payara-micro/target/rag-demo.war` does not exist yet), then runs `liberty:create liberty:install-feature` from `examples/liberty` and starts the server with `examples/liberty/target/liberty/wlp/bin/server run ragDemo`. The versions of `liberty-maven-plugin` (3.12.0) and the Open Liberty runtime (26.0.0.8) in `examples/liberty/pom.xml` were verified by hand (2026-11-29). If a feature is not found, check the feature names in `server.xml`.
 
 ## Run the demo on WildFly
 
@@ -102,7 +103,7 @@ mvn clean package -Ppdf
 curl -G "http://localhost:8080/rag-demo/api/rag/search" --data-urlencode "q=How much does a rowing boat cost?"
 ```
 
-The first result should be the boat rental segment ("A rowing boat costs 12 EUR per hour"). For the smoke test use `RAG_TEST_PDF=true ./run-smoke-test.sh <server>` after building with `-Ppdf`. PDFBox adds libraries to the WAR, so this has to be checked on every server again, which is why the profile is off by default.
+The first result should be the boat rental segment ("A rowing boat costs 12 EUR per hour"). For the smoke test use `RAG_TEST_PDF=true ./run-smoke-test.sh <server>` after building with `-Ppdf`. PDFBox adds libraries to the WAR. It was checked on all four servers and no library clashes showed up, but the profile stays off by default so that the default WAR stays small.
 
 **Word demo:** `night-tour.docx` is only picked up if the WAR is built with `-Pword` (combine with PDF: `-Ppdf,word`):
 
@@ -111,19 +112,21 @@ mvn clean package -Pword
 RAG_TEST_WORD=true ./run-smoke-test.sh payara
 ```
 
-Manual check: `curl -G "http://localhost:8080/rag-demo/api/rag/search" --data-urlencode "q=How much does a night tour cost?"` should return the segment with "8 EUR per person". POI is a large library and brings its own XML libraries, so check every server again. If the segment is missing, run `./score-check.sh`, because the 0.6 threshold was measured without this document.
+Manual check: `curl -G "http://localhost:8080/rag-demo/api/rag/search" --data-urlencode "q=How much does a night tour cost?"` should return the segment with "8 EUR per person". POI is a large library and brings its own XML libraries. It was checked on all four servers (also together with `-Ppdf`) and no library clashes showed up. If the segment is missing, run `./score-check.sh` and check the scores against `rag.min-score`.
 
 ## Smoke tests
 
 `RagSmokeTest` (in `examples/payara-micro/src/test`) calls a running demo and is skipped unless `-Drag.base-url` is set, so a normal `mvn package` is not affected. `run-smoke-test.sh` starts a server in the background, waits until it answers, runs the test and stops the server:
 
 ```
-./run-smoke-test.sh payara     # needs PAYARA_MICRO_JAR
+./run-smoke-test.sh payara     # needs PAYARA_MICRO_JAR or PAYARA_HOME
 ./run-smoke-test.sh liberty
 ./run-smoke-test.sh wildfly
 ./run-smoke-test.sh glassfish
 RAG_TEST_ASK=true ./run-smoke-test.sh liberty    # also tests /ask, needs Ollama
 ```
+
+For the PDF and Word tests, build the WAR with `mvn clean package -Ppdf,word` first and add the flags: `RAG_TEST_PDF=true RAG_TEST_WORD=true ./run-smoke-test.sh payara`. With all three flags (`RAG_TEST_ASK` too) no test is skipped. The script only builds a WAR if none exists.
 
 The server output is written to `target/smoke-<server>.log`. Stop other servers first, because Payara Micro, WildFly and GlassFish all use port 8080.
 
@@ -138,6 +141,8 @@ Without `rag.min-score` the retriever always returns `rag.max-results` segments,
 
 The script prints the scores of relevant and irrelevant questions. Pick a threshold between the two groups and start the demo with it, for example `RAG_MIN_SCORE=0.5 ./start-payara.sh`.
 
+With all demo documents (including the PDF and Word samples) the threshold still removes every unrelated question, but it cannot remove unrelated segments within a topic: for "opening hours" the night tour segment (0.616) still passes. The LLM has to ignore such segments, or lower `rag.max-results`. The scores are the same with LangChain4j 1.18.1 as with 1.0.1.
+
 ## Using it with langchain4j-cdi (`"#default"` test)
 
 `examples/cdi-default` checks that `@RegisterAIService(retrievalAugmentorName = "#default")` of [langchain4j-cdi](https://github.com/langchain4j/langchain4j-cdi) picks up the default `RetrievalAugmentor` of this project, without any retriever configuration. It is only built with `-Pcdi`, because it needs langchain4j-cdi. Verified on Payara Micro with langchain4j-cdi 1.3.4 and LangChain4j 1.18.1 (needs Ollama):
@@ -151,8 +156,9 @@ The script builds the module, starts it on Payara Micro (needs `PAYARA_HOME` or 
 ## Known gaps / things to verify
 
 - `langchain4j.version` in the parent POM is 1.18.1. The smoke test (search, PDF, Word) passes with it on all four servers, `/ask` was verified on Payara Micro and `score-check.sh` gives the same scores as with 1.0.1. Override with `-Dlangchain4j.version=...` to try another version.
-- Plain text and Markdown are built in. PDF is an opt-in module (verified on all four servers). Word and other formats need a parser module of their own, not written yet.
+- Plain text and Markdown are built in. PDF and Word are opt-in modules (verified on all four servers). Other formats (Excel, PowerPoint, scanned documents with OCR) need a parser module of their own, not written yet.
 - Ingestion reads from the file system only, not from the classpath.
-- langchain4j-cdi already supports RAG, but explicitly: a retriever is configured under `dev.langchain4j.cdi.plugin.<beanName>` and attached with the `contentRetrieverName` attribute of `@RegisterAIService` (according to a community article, not tested here). The default beans of this project are not named, so they are probably not picked up by `@RegisterAIService` automatically. The demo does not use `@RegisterAIService`, it builds the AI service with `AiServices`.
-- Payara Micro and Open Liberty are verified (`/search` and `/ask` with Ollama). WildFly and GlassFish are verified too. The scripted smoke test (`run-smoke-test.sh`), including the PDF test, passes on all four. Watch for dependency clashes (Jackson, HTTP client, ONNX runtime) and MicroProfile Config being enabled.
+- langchain4j-cdi supports RAG explicitly: a retriever is configured under `dev.langchain4j.cdi.plugin.<beanName>` and attached with `contentRetrieverName`. The default beans of this project are unnamed, and `@RegisterAIService(retrievalAugmentorName = "#default")` picks them up (see above, verified with langchain4j-cdi 1.3.4 on Payara Micro only, not on the other three servers and not on the main branch of langchain4j-cdi). A blank name is ignored by langchain4j-cdi, so the defaults are not used without `"#default"`. The demo itself builds its AI service with `AiServices`.
+- Quarkus is not supported: its CDI container (ArC) does not run portable extensions. Quarkus LangChain4j has its own Easy RAG. A build-compatible extension would be a separate piece of work. Helidon is not tested.
+- All four servers pass the scripted smoke test, including PDF and Word, and `/ask` with Ollama was verified by hand on all four (and by script on Payara Micro with LangChain4j 1.18.1). No dependency clashes (Jackson, HTTP client, ONNX runtime, PDFBox, POI) showed up.
 - On Liberty the managed executor (`java:comp/DefaultManagedExecutorService`) may not be available with `webProfile-11.0`. Ingestion then falls back to a plain daemon thread, which is fine for the demo.
