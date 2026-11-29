@@ -1,1 +1,2 @@
 eu.hansolo.rag.word.WordDocumentParserProvider
+eu.hansolo.rag.word.OfficeDocumentParserProvider

@@ -11,7 +11,8 @@ A thin CDI layer that gives Jakarta EE applications an "Easy RAG" experience on 
 | `rag-cdi-core` | `eu.hansolo.rag.cdi` | Portable CDI extension. Registers a default `ContentRetriever` and `RetrievalAugmentor` built from the `EmbeddingModel` and `EmbeddingStore<TextSegment>` beans. Your own beans always win. |
 | `rag-cdi-easy` | `eu.hansolo.rag.easy` | Default in-memory store, in-process ONNX embedding model (all-MiniLM-L6-v2) and startup ingestion of a folder. |
 | `rag-cdi-pdf` | `eu.hansolo.rag.pdf` | Opt-in PDF support (text layer, via Apache PDFBox). Verified on all four servers. |
-| `rag-cdi-word` | `eu.hansolo.rag.word` | Opt-in Word support (`docx`, `doc`, via Apache POI). Verified on all four servers. |
+| `rag-cdi-word` | `eu.hansolo.rag.word` | Opt-in Office support via Apache POI: Word (`docx`, `doc`, verified on all four servers), Excel (`xlsx`, `xls`) and PowerPoint (`pptx`, `ppt`) (verified on all four servers). The name says Word for historical reasons. |
+| `rag-cdi-docling` | `eu.hansolo.rag.docling` | Opt-in OCR and table support through a docling-serve instance (PDF, Word, Excel, PowerPoint and images). Active only if `rag.docling.url` is set. Verified on all four servers. |
 | `examples/payara-micro` | `eu.hansolo.rag.demo` | WAR with `/api/rag/search` (retrieval only), `/api/rag/search-scored` (retrieval with scores and source file names) and `/api/rag/ask` (Ollama + RAG, the answer ends with the source files). Verified on Payara Micro. Also holds the smoke test. |
 | `examples/liberty` | – | No code. Runs the same WAR on Open Liberty (`server.xml` with `webProfile-11.0` and `mpConfig-3.1`). Verified. |
 | `examples/wildfly` | – | No code. Provisions a trimmed WildFly with Galleon and runs the same WAR. Verified. |
@@ -24,7 +25,7 @@ A thin CDI layer that gives Jakarta EE applications an "Easy RAG" experience on 
 |---|---|---|
 | `rag.enabled` | `true` | Switch everything off |
 | `rag.source.path` | – | Folder to ingest (env: `RAG_SOURCE_PATH`) |
-| `rag.source.extensions` | all types an installed parser can read (`txt,md,markdown`, plus `pdf` with `rag-cdi-pdf`, `docx`/`doc` with `rag-cdi-word`) | File types to ingest |
+| `rag.source.extensions` | all types an installed parser can read (`txt,md,markdown`, plus `pdf` with `rag-cdi-pdf`, `docx`/`doc`, `xlsx`/`xls`, `pptx`/`ppt` with `rag-cdi-word`) | File types to ingest |
 | `rag.segment.size` / `rag.segment.overlap` | `300` / `30` | Splitter settings (characters) |
 | `rag.max-results` | `3` | Segments per query |
 | `rag.min-score` | – | Minimum similarity score |
@@ -92,7 +93,7 @@ The ingestor reads every file type for which a parser is installed. Plain text a
 
 `rag-cdi-pdf` reads the text layer of PDF files with Apache PDFBox. Pictures in a PDF are ignored, and so is text inside pictures (scanned pages), that would need OCR. Tables and multi-column layouts can come out in a confusing order.
 
-`rag-cdi-word` reads Word files (`docx`, and the old `doc`) with Apache POI, including text in tables. Pictures are ignored. POI also reads Excel and PowerPoint, those extensions are not registered yet.
+`rag-cdi-word` reads Word files (`docx`, and the old `doc`), Excel files (`xlsx`, `xls`) and PowerPoint files (`pptx`, `ppt`) with Apache POI. Only text is extracted: pictures and charts are ignored. A spreadsheet loses its table layout (the cells of a row come out as running text), so sentences in cells are found better than bare numbers next to labels. A large workbook becomes a large document, so keep an eye on the ingestion time. Excel and PowerPoint are covered by unit tests (files are created with POI in the test) and by smoke tests with `rental-prices.xlsx` and `pond-festival.pptx`; the smoke tests pass on all four servers.
 
 **Your own format:** implement `eu.hansolo.rag.cdi.DocumentParserProvider` (extensions and a LangChain4j `DocumentParser`) and register it either in `META-INF/services/eu.hansolo.rag.cdi.DocumentParserProvider` or as a CDI bean. A CDI bean replaces a built-in parser for the same extension. A file that cannot be parsed is skipped with a warning, the other files are still ingested. If `rag.source.extensions` names a type without a parser, a warning lists the installed ones.
 
@@ -106,14 +107,24 @@ curl -G "http://localhost:8080/rag-demo/api/rag/search" --data-urlencode "q=How 
 
 The first result should be the boat rental segment ("A rowing boat costs 12 EUR per hour"). For the smoke test use `RAG_TEST_PDF=true ./run-smoke-test.sh <server>` after building with `-Ppdf`. PDFBox adds libraries to the WAR. It was checked on all four servers and no library clashes showed up, but the profile stays off by default so that the default WAR stays small.
 
-**Word demo:** `night-tour.docx` is only picked up if the WAR is built with `-Pword` (combine with PDF: `-Ppdf,word`):
+**Docling (OCR and tables), verified on all four servers:** `rag-cdi-docling` sends files to a [docling-serve](https://github.com/docling-project/docling-serve) instance, which reads scanned pages and images with OCR and keeps tables as tables. Docling runs as a separate service, so you have to start it:
+
+```
+docker run -p 5001:5001 quay.io/docling-project/docling-serve
+mvn clean package -Ppdf,word,docling
+RAG_DOCLING_URL=http://localhost:5001 ./start-payara.sh
+```
+
+`rag.docling.url` (environment variable `RAG_DOCLING_URL`) switches the module on. Without it the module registers no file types and the PDF and Word modules work as before. With it, Docling takes over `pdf, docx, pptx, xlsx, png, jpg, jpeg, tif, tiff` (change the list with `rag.docling.extensions`) and the old formats `doc`, `xls` and `ppt` stay with POI. The demo file `lost-and-found.png` is ingested only then. The first conversion can take a while, Docling loads its models on demand. On GlassFish the Docling client fails with "password is null" unless the JVM has `-Djavax.net.ssl.keyStorePassword` (GlassFish sets the keystore but no password): `start-glassfish.sh` sets it to `changeit`, use `GLASSFISH_KEYSTORE_PASSWORD` if your keystore has another one. If the Docling provider cannot start, it is logged and ignored, the other parsers keep working. The module depends on a beta artifact of LangChain4j: the version of `docling-serve-client` (property `docling-serve-client.version` in the parent pom) must match the `docling-serve-api` that the parser brings in, check with `mvn dependency:tree -pl rag-cdi-docling`. Test: `RAG_DOCLING_URL=http://localhost:5001 RAG_TEST_DOCLING=true RAG_TEST_PDF=true RAG_TEST_WORD=true ./run-smoke-test.sh payara`.
+
+**Word, Excel and PowerPoint demo:** `night-tour.docx`, `rental-prices.xlsx` and `pond-festival.pptx` are only picked up if the WAR is built with `-Pword` (combine with PDF: `-Ppdf,word`):
 
 ```
 mvn clean package -Pword
 RAG_TEST_WORD=true ./run-smoke-test.sh payara
 ```
 
-Manual check: `curl -G "http://localhost:8080/rag-demo/api/rag/search" --data-urlencode "q=How much does a night tour cost?"` should return the segment with "8 EUR per person". POI is a large library and brings its own XML libraries. It was checked on all four servers (also together with `-Ppdf`) and no library clashes showed up. If the segment is missing, run `./score-check.sh` and check the scores against `rag.min-score`.
+Manual check: `curl -G "http://localhost:8080/rag-demo/api/rag/search" --data-urlencode "q=How much does a night tour cost?"` should return the segment with "8 EUR per person". "How much does a pedal boat cost?" finds the Excel sheet ("15 EUR per hour") and "When is the pond festival?" the PowerPoint slide ("14 June"). POI is a large library and brings its own XML libraries. It was checked on all four servers (also together with `-Ppdf`, Word, Excel and PowerPoint) and no library clashes showed up. If the segment is missing, run `./score-check.sh` and check the scores against `rag.min-score`.
 
 ## Persistent embedding store
 
@@ -182,7 +193,7 @@ The script builds the module, starts it on Payara Micro (needs `PAYARA_HOME` or 
 ## Known gaps / things to verify
 
 - `langchain4j.version` in the parent POM is 1.18.1. The smoke test (search, PDF, Word) passes with it on all four servers, `/ask` was verified on Payara Micro and `score-check.sh` gives the same scores as with 1.0.1. Override with `-Dlangchain4j.version=...` to try another version.
-- Plain text and Markdown are built in. PDF and Word are opt-in modules (verified on all four servers). Other formats (Excel, PowerPoint, scanned documents with OCR) need a parser module of their own, not written yet.
+- Plain text and Markdown are built in. PDF and Word are opt-in modules (verified on all four servers), Excel and PowerPoint come with the Word module (verified on all four servers). Scanned documents with OCR need the Docling module and a running docling-serve (verified on all four servers).
 - Ingestion reads from the file system only, not from the classpath.
 - langchain4j-cdi supports RAG explicitly: a retriever is configured under `dev.langchain4j.cdi.plugin.<beanName>` and attached with `contentRetrieverName`. The default beans of this project are unnamed, and `@RegisterAIService(retrievalAugmentorName = "#default")` picks them up (see above, verified with langchain4j-cdi 1.3.4 on Payara Micro only, not on the other three servers and not on the main branch of langchain4j-cdi). A blank name is ignored by langchain4j-cdi, so the defaults are not used without `"#default"`. The demo itself builds its AI service with `AiServices`.
 - Quarkus is not supported: its CDI container (ArC) does not run portable extensions. Quarkus LangChain4j has its own Easy RAG. A build-compatible extension would be a separate piece of work. Helidon is not tested.

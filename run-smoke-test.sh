@@ -5,7 +5,9 @@
 # Options (environment variables):
 #   RAG_TEST_ASK=true   also run the /ask test (needs Ollama and the model from DEMO_OLLAMA_MODEL)
 #   RAG_TEST_PDF=true   also run the PDF test (build the WAR with "mvn clean package -Ppdf" first, the script only builds if there is no WAR)
-#   RAG_TEST_WORD=true  also run the Word test (build the WAR with "mvn clean package -Pword" first)
+#   RAG_TEST_WORD=true  also run the Word, Excel and PowerPoint tests (build the WAR with "mvn clean package -Pword" first)
+#   RAG_TEST_DOCLING=true  also run the image (OCR) test. Needs a WAR built with "mvn clean package -Pdocling", a running docling-serve and RAG_DOCLING_URL
+#                       (for example http://localhost:5001), which the server inherits from this script
 #   WAIT_SECONDS=600    how long to wait for the server (default 600, the first Liberty and WildFly run downloads a lot)
 #   PAYARA_MICRO_JAR    for "payara", or set PAYARA_HOME (see start-payara.sh)
 #
@@ -42,6 +44,22 @@ if [[ -f "$DEMO_WAR" ]]; then
         echo "RAG_TEST_WORD=true, but $DEMO_WAR has no Apache POI. Build it with: mvn clean package -Pword" >&2
         exit 1
     fi
+    if [[ "${RAG_TEST_DOCLING:-false}" == "true" ]] && ! unzip -l "$DEMO_WAR" | grep -qi "docling"; then
+        echo "RAG_TEST_DOCLING=true, but $DEMO_WAR has no Docling module. Build it with: mvn clean package -Pdocling" >&2
+        exit 1
+    fi
+fi
+
+if [[ "${RAG_TEST_DOCLING:-false}" == "true" ]]; then
+    if [[ -z "${RAG_DOCLING_URL:-}" ]]; then
+        echo "RAG_TEST_DOCLING=true needs RAG_DOCLING_URL, for example http://localhost:5001" >&2
+        exit 1
+    fi
+    if ! curl -sf -o /dev/null "$RAG_DOCLING_URL/health"; then
+        echo "docling-serve does not answer on $RAG_DOCLING_URL/health. Start it with: docker run -p 5001:5001 quay.io/docling-project/docling-serve" >&2
+        exit 1
+    fi
+    export RAG_DOCLING_URL
 fi
 
 if curl -s -o /dev/null "http://localhost:$PORT/"; then
@@ -83,6 +101,7 @@ TEST_OPTIONS=()
 if [[ "${RAG_TEST_ASK:-false}" == "true" ]]; then TEST_OPTIONS+=("-Drag.test.ask=true"); fi
 if [[ "${RAG_TEST_PDF:-false}" == "true" ]]; then TEST_OPTIONS+=("-Drag.test.pdf=true"); fi
 if [[ "${RAG_TEST_WORD:-false}" == "true" ]]; then TEST_OPTIONS+=("-Drag.test.word=true"); fi
+if [[ "${RAG_TEST_DOCLING:-false}" == "true" ]]; then TEST_OPTIONS+=("-Drag.test.docling=true"); fi
 
 # -am builds the library modules in the same run, so nothing has to be installed into the local repository.
 # "${arr[@]+...}" keeps an empty array working on the old bash 3.2 of macOS together with set -u.

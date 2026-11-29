@@ -5,6 +5,7 @@ import dev.langchain4j.data.document.DocumentParser;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -66,7 +67,16 @@ public final class DocumentParserRegistry {
                 LOGGER.log(Level.WARNING, "Could not load all document parser providers", e);
             }
         }
-        return new ArrayList<>(providers.values());
+        return sortByPriority(new ArrayList<>(providers.values()));
+    }
+
+    /**
+     * Sorts the providers by priority, lowest first. Providers with the same priority keep their order.
+     */
+    public static List<DocumentParserProvider> sortByPriority(final List<DocumentParserProvider> providers) {
+        final List<DocumentParserProvider> sorted = new ArrayList<>(providers);
+        sorted.sort(Comparator.comparingInt(DocumentParserProvider::getPriority));
+        return sorted;
     }
 
     private static String normalize(final String extension) {

@@ -62,5 +62,15 @@
                 </dependency>
             </dependencies>
         </profile>
+        <!-- mvn clean package -Pdocling adds Docling support (OCR, tables) to the WAR. It needs a running docling-serve, see the README. Can be combined: -Ppdf,word,docling -->
+        <profile>
+            <id>docling</id>
+            <dependencies>
+                <dependency>
+                    <groupId>eu.hansolo.rag</groupId>
+                    <artifactId>rag-cdi-docling</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
     </profiles>
 </project>

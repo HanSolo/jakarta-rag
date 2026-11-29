@@ -6,6 +6,7 @@
 #   RAG_SOURCE_PATH    folder with the documents        (default: examples/payara-micro/docs)
 #   DEMO_OLLAMA_URL    Ollama base url, used by /ask    (default: http://localhost:11434)
 #   DEMO_OLLAMA_MODEL  Ollama model, used by /ask       (default: qwen3.8:27b)
+#   GLASSFISH_KEYSTORE_PASSWORD  password of the GlassFish keystore, needed by the Docling module (default: changeit)
 #
 # GlassFish 8 needs JDK 21 or higher. It listens on port 8080 like Payara Micro and WildFly, so stop those first.
 # The first run unpacks the GlassFish distribution (target/glassfish-server) through Maven, which downloads it.
@@ -56,6 +57,10 @@ trap 'exit 130' INT TERM
 
 # A domain left over from an earlier run would keep the old environment variables
 "$ASADMIN" stop-domain domain1 >/dev/null 2>&1 || true
+
+# GlassFish sets javax.net.ssl.keyStore but no password. Java then fails to build its default SSLContext ("password is null"), which
+# the Docling client does when it is created. The password of the GlassFish keystore is "changeit" unless you changed the master password.
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djavax.net.ssl.keyStorePassword=${GLASSFISH_KEYSTORE_PASSWORD:-changeit}"
 
 echo "Starting GlassFish..."
 "$ASADMIN" start-domain domain1

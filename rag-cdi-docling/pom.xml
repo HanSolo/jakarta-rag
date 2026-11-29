@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>eu.hansolo.rag</groupId>
+        <artifactId>rag-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>rag-cdi-docling</artifactId>
+    <name>Jakarta RAG - Docling support</name>
+    <description>Opt-in module: lets the ingestor read PDF, Word, Excel, PowerPoint and image files through a docling-serve instance (OCR, table and layout analysis). Active only if rag.docling.url is set.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>eu.hansolo.rag</groupId>
+            <artifactId>rag-cdi-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.microprofile.config</groupId>
+            <artifactId>microprofile-config-api</artifactId>
+        </dependency>
+        <!-- TODO: untested. Beta artifact, the version comes from the langchain4j-bom -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-document-parser-docling</artifactId>
+        </dependency>
+        <!-- Reference client for docling-serve. Its version must match the docling-serve-api of the parser, see the property in the parent pom -->
+        <dependency>
+            <groupId>ai.docling</groupId>
+            <artifactId>docling-serve-client</artifactId>
+            <version>${docling-serve-client.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

@@ -42,6 +42,21 @@ class DocumentParserRegistryTest {
     }
 
     @Test
+    void sortByPriorityPutsTheHighestPriorityLastAndKeepsTheOrderOfEqualOnes() {
+        final DocumentParserProvider first  = provider(parserReturning("a"), "pdf");
+        final DocumentParserProvider second = provider(parserReturning("b"), "pdf");
+        final DocumentParserProvider high   = new DocumentParserProvider() {
+            @Override public Set<String> getExtensions() { return Set.of("pdf"); }
+            @Override public DocumentParser getParser() { return parserReturning("high"); }
+            @Override public int getPriority() { return 100; }
+        };
+        final List<DocumentParserProvider> sorted = DocumentParserRegistry.sortByPriority(List.of(high, first, second));
+        assertSame(first, sorted.get(0));
+        assertSame(second, sorted.get(1));
+        assertSame(high, sorted.get(2));
+    }
+
+    @Test
     void laterProviderReplacesEarlierOneForTheSameExtension() {
         final DocumentParser         builtIn  = parserReturning("built-in");
         final DocumentParser         custom   = parserReturning("custom");

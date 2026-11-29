@@ -10,7 +10,7 @@
 
     <artifactId>rag-cdi-word</artifactId>
     <name>Jakarta RAG - Word support</name>
-    <description>Opt-in module: lets the ingestor read Word files (docx, doc) through Apache POI. Just add the dependency, nothing else needs to be configured.</description>
+    <description>Opt-in module: lets the ingestor read Word (docx, doc), Excel (xlsx, xls) and PowerPoint (pptx, ppt) files through Apache POI. Just add the dependency, nothing else needs to be configured.</description>
 
     <dependencies>
         <dependency>
@@ -21,6 +21,11 @@
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-document-parser-apache-poi</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

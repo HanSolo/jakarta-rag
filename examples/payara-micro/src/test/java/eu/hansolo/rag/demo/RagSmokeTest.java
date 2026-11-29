@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * Smoke test against an already running demo. It is skipped unless -Drag.base-url=... is set, for example
  * -Drag.base-url=http://localhost:8080/rag-demo. Use run-smoke-test.sh to start a server, run this test and stop the server.
  * The /ask test additionally needs Ollama and -Drag.test.ask=true. The PDF test needs a WAR built with "mvn package -Ppdf"
- * and -Drag.test.pdf=true. The Word test needs a WAR built with "mvn package -Pword" and -Drag.test.word=true.
+ * and -Drag.test.pdf=true. The image (OCR) test needs a WAR built with "mvn package -Pdocling", a running docling-serve, RAG_DOCLING_URL set for the server and -Drag.test.docling=true. The Word, Excel and PowerPoint tests need a WAR built with "mvn package -Pword" and -Drag.test.word=true.
  */
 class RagSmokeTest {
     private static final String BASE_URL = System.getProperty("rag.base-url", "").trim();
@@ -56,6 +56,30 @@ class RagSmokeTest {
         assumeTrue("true".equals(System.getProperty("rag.test.word")), "rag.test.word is not true (the WAR must be built with -Pword)");
         final String body = waitForBody("/api/rag/search?q=" + encode("How much does a night tour cost?"), "night tour", Duration.ofSeconds(120));
         assertTrue(body.contains("night tour"), "Expected the segment from night-tour.docx, got: " + body);
+    }
+
+    @Test
+    void searchFindsExcelContent() throws Exception {
+        assumeTrue(!BASE_URL.isEmpty(), "rag.base-url is not set");
+        assumeTrue("true".equals(System.getProperty("rag.test.word")), "rag.test.word is not true (the WAR must be built with -Pword)");
+        final String body = waitForBody("/api/rag/search?q=" + encode("How much does a pedal boat cost?"), "pedal boat", Duration.ofSeconds(120));
+        assertTrue(body.contains("pedal boat"), "Expected the segment from rental-prices.xlsx, got: " + body);
+    }
+
+    @Test
+    void searchFindsPowerPointContent() throws Exception {
+        assumeTrue(!BASE_URL.isEmpty(), "rag.base-url is not set");
+        assumeTrue("true".equals(System.getProperty("rag.test.word")), "rag.test.word is not true (the WAR must be built with -Pword)");
+        final String body = waitForBody("/api/rag/search?q=" + encode("When is the pond festival?"), "14 June", Duration.ofSeconds(120));
+        assertTrue(body.contains("14 June"), "Expected the segment from pond-festival.pptx, got: " + body);
+    }
+
+    @Test
+    void searchFindsTextInAnImage() throws Exception {
+        assumeTrue(!BASE_URL.isEmpty(), "rag.base-url is not set");
+        assumeTrue("true".equals(System.getProperty("rag.test.docling")), "rag.test.docling is not true (the WAR must be built with -Pdocling and the server started with RAG_DOCLING_URL)");
+        final String body = waitForBody("/api/rag/search?q=" + encode("When is the lost and found office open?"), "10:00", Duration.ofSeconds(300));
+        assertTrue(body.contains("10:00"), "Expected the OCR text from lost-and-found.png, got: " + body);
     }
 
     @Test

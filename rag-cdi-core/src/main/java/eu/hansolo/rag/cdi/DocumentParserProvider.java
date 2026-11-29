@@ -19,4 +19,10 @@ public interface DocumentParserProvider {
     Set<String> getExtensions();
 
     DocumentParser getParser();
+
+    /**
+     * Providers found through ServiceLoader are sorted by this value (lowest first), so that the one with the highest value wins
+     * for an extension, no matter in which order the jars are on the class path. CDI beans always come after all of them.
+     */
+    default int getPriority() { return 0; }
 }
