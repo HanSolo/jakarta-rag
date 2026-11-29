@@ -10,7 +10,7 @@
 
     <artifactId>rag-cdi-weld-test</artifactId>
     <name>Jakarta RAG - CDI tests with Weld</name>
-    <description>Container tests of RagExtension (default beans are registered, user beans win). Only built with -Pweld. The versions of Weld, weld-junit5, CDI API and SmallRye Config are the combination that langchain4j-cdi uses for its own portable extension tests, not verified here.</description>
+    <description>Container tests of RagExtension (default beans are registered, user beans win, unchanged files are not ingested twice). Only built with -Pweld. The versions of Weld, weld-junit5, CDI API and SmallRye Config are the combination that langchain4j-cdi uses for its own portable extension tests, not verified here.</description>
 
     <properties>
         <version.weld>5.1.7.Final</version.weld>
@@ -23,6 +23,10 @@
         <dependency>
             <groupId>eu.hansolo.rag</groupId>
             <artifactId>rag-cdi-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>eu.hansolo.rag</groupId>
+            <artifactId>rag-cdi-easy</artifactId>
         </dependency>
         <dependency>
             <groupId>jakarta.enterprise</groupId>

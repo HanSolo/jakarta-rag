@@ -25,11 +25,12 @@ class RagConfigTest {
         assertEquals(30, config.getSegmentOverlap());
         assertTrue(config.isIngestOnStartup());
         assertTrue(config.isIngestAsync());
+        assertTrue(config.isIngestSkipUnchanged());
     }
 
     @Test
     void configuredValuesAreRead() {
-        final RagConfig config = new RagConfig(new MapConfig(Map.of(RagConfig.KEY_ENABLED, "false", RagConfig.KEY_MAX_RESULTS, "5", RagConfig.KEY_MIN_SCORE, "0.6", RagConfig.KEY_SOURCE_PATH, "docs", RagConfig.KEY_SEGMENT_SIZE, "500", RagConfig.KEY_SEGMENT_OVERLAP, "50", RagConfig.KEY_INGEST_ON_STARTUP, "false", RagConfig.KEY_INGEST_ASYNC, "false")));
+        final RagConfig config = new RagConfig(new MapConfig(Map.of(RagConfig.KEY_ENABLED, "false", RagConfig.KEY_MAX_RESULTS, "5", RagConfig.KEY_MIN_SCORE, "0.6", RagConfig.KEY_SOURCE_PATH, "docs", RagConfig.KEY_SEGMENT_SIZE, "500", RagConfig.KEY_SEGMENT_OVERLAP, "50", RagConfig.KEY_INGEST_ON_STARTUP, "false", RagConfig.KEY_INGEST_ASYNC, "false", RagConfig.KEY_INGEST_SKIP_UNCHANGED, "false")));
         assertFalse(config.isEnabled());
         assertEquals(5, config.getMaxResults());
         assertEquals(0.6, config.getMinScore().orElseThrow());
@@ -38,6 +39,7 @@ class RagConfigTest {
         assertEquals(50, config.getSegmentOverlap());
         assertFalse(config.isIngestOnStartup());
         assertFalse(config.isIngestAsync());
+        assertFalse(config.isIngestSkipUnchanged());
     }
 
     @Test

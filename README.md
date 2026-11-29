@@ -29,6 +29,7 @@ A thin CDI layer that gives Jakarta EE applications an "Easy RAG" experience on 
 | `rag.max-results` | `3` | Segments per query |
 | `rag.min-score` | – | Minimum similarity score |
 | `rag.ingest.on-startup` / `rag.ingest.async` | `true` / `true` | Ingestion behaviour |
+| `rag.ingest.skip-unchanged` | `true` | Do not ingest files again that are already in the store with the same content, replace the segments of changed files |
 
 Demo only: `demo.ollama.url` (default `http://localhost:11434`), `demo.ollama.model` (default `qwen3.8:27b`, must match the tag shown by `ollama list`).
 
@@ -128,7 +129,7 @@ public class StoreProducer {
 }
 ```
 
-**Watch out for duplicates:** the startup ingestion does not check what is already in the store. With a persistent store, every start adds all segments again. Ingest once, then set `rag.ingest.on-startup=false`, or call `EasyRagIngestor.ingest(Path)` yourself when the documents change. A smarter variant (skip files that are already ingested) is not written yet.
+**Restarts and duplicates:** every segment gets the metadata `rag_source` (path of the file below `rag.source.path`) and `rag_hash` (SHA-256 of the file). At startup, a file whose path and hash are already in the store is skipped, and a changed file replaces its old segments, so restarting with a persistent store neither duplicates nor re-embeds anything. This needs a store that supports metadata filters and `removeAll(Filter)`. Verified with the in-memory store (container tests in `rag-cdi-weld-test`), not with a database store such as pgvector. If yours does not support them, the ingestor logs a warning and ingests everything again. Set `rag.ingest.skip-unchanged=false` to turn the check off. Segments of files that were **deleted** from the folder stay in the store, that case is not handled. Documents in a store from before this change have no hash and are ingested once more, so clear the old data first.
 
 ## Unit tests
 

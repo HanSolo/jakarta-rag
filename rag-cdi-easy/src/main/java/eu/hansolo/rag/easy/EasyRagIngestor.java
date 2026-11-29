@@ -3,10 +3,14 @@ package eu.hansolo.rag.easy;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.loader.FileSystemDocumentLoader;
 import dev.langchain4j.data.document.splitter.DocumentSplitters;
+import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingStoreIngestor;
+import dev.langchain4j.store.embedding.filter.Filter;
+import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import eu.hansolo.rag.cdi.DocumentParserProvider;
 import eu.hansolo.rag.cdi.DocumentParserRegistry;
 import eu.hansolo.rag.cdi.RagConfig;
@@ -19,10 +23,14 @@ import jakarta.inject.Inject;
 import javax.naming.InitialContext;
 import javax.naming.NamingException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -41,14 +49,23 @@ import java.util.stream.Stream;
  * Which file types are read depends on the parsers that are installed: plain text and Markdown are built in, other
  * formats come from modules such as rag-cdi-pdf or from your own DocumentParserProvider (ServiceLoader or CDI bean).
  * A file that cannot be parsed is skipped with a warning, the other files are still ingested.
+ *
+ * Every segment gets the metadata "rag_source" (path of the file below rag.source.path) and "rag_hash" (SHA-256 of the file). Unless
+ * rag.ingest.skip-unchanged=false, a file whose path and hash are already in the store is not ingested again, and the segments of a
+ * file that has changed are replaced. This makes a restart with a persistent EmbeddingStore cheap and avoids duplicates. It needs
+ * a store that supports metadata filters (all common ones do). Segments of files that were deleted are not removed.
  */
 @ApplicationScoped
 public class EasyRagIngestor {
-    private static final Logger LOGGER = Logger.getLogger(EasyRagIngestor.class.getName());
+    private static final Logger LOGGER          = Logger.getLogger(EasyRagIngestor.class.getName());
+    public  static final String METADATA_SOURCE = "rag_source";
+    public  static final String METADATA_HASH   = "rag_hash";
 
     @Inject private EmbeddingModel                   embeddingModel;
     @Inject private EmbeddingStore<TextSegment>      embeddingStore;
     @Inject private Instance<DocumentParserProvider> parserProviders;
+
+    private volatile boolean filtersSupported = true;
 
 
     void onStartup(@Observes @Initialized(ApplicationScoped.class) final Object event) {
@@ -85,23 +102,74 @@ public class EasyRagIngestor {
             throw new UncheckedIOException("Could not read RAG source path " + sourcePath, e);
         }
 
-        final List<Document> documents = new ArrayList<>();
+        final boolean        skipUnchanged = config.isIngestSkipUnchanged();
+        final List<Document> documents     = new ArrayList<>();
+        int                  skipped       = 0;
+        Embedding            probe         = null;
         for (Path file : files) {
             try {
-                documents.add(FileSystemDocumentLoader.loadDocument(file, registry.find(DocumentParserRegistry.extensionOf(file)).orElseThrow()));
-            } catch (RuntimeException | LinkageError e) {
+                final String source = sourcePath.relativize(file).toString().replace('\\', '/');
+                final String hash   = sha256(file);
+                if (skipUnchanged) {
+                    if (probe == null) { probe = embeddingModel.embed("rag").content(); }
+                    if (isInStore(probe, source, hash)) { skipped++; continue; }
+                }
+                final Document document = FileSystemDocumentLoader.loadDocument(file, registry.find(DocumentParserRegistry.extensionOf(file)).orElseThrow());
+                document.metadata().put(METADATA_SOURCE, source).put(METADATA_HASH, hash);
+                // Parsing worked, so the old segments of an earlier version of this file can go
+                if (skipUnchanged) { removeFromStore(source); }
+                documents.add(document);
+            } catch (RuntimeException | LinkageError | IOException e) {
                 LOGGER.log(Level.WARNING, "Skipping " + file + ", it could not be parsed", e);
             }
         }
 
         if (documents.isEmpty()) {
-            LOGGER.warning("No documents with extensions " + extensions + " found in " + sourcePath.toAbsolutePath());
+            if (skipped > 0) {
+                LOGGER.info("Nothing to ingest, " + skipped + " document(s) are already in the store and unchanged");
+            } else {
+                LOGGER.warning("No documents with extensions " + extensions + " found in " + sourcePath.toAbsolutePath());
+            }
             return 0;
         }
 
         EmbeddingStoreIngestor.builder().documentSplitter(DocumentSplitters.recursive(config.getSegmentSize(), config.getSegmentOverlap())).embeddingModel(embeddingModel).embeddingStore(embeddingStore).build().ingest(documents);
-        LOGGER.info("Ingested " + documents.size() + " document(s) from " + sourcePath.toAbsolutePath());
+        LOGGER.info("Ingested " + documents.size() + " document(s) from " + sourcePath.toAbsolutePath() + (skipped > 0 ? ", " + skipped + " unchanged document(s) were already in the store" : ""));
         return documents.size();
+    }
+
+    private boolean isInStore(final Embedding probe, final String source, final String hash) {
+        if (!filtersSupported) { return false; }
+        try {
+            final Filter filter = MetadataFilterBuilder.metadataKey(METADATA_SOURCE).isEqualTo(source).and(MetadataFilterBuilder.metadataKey(METADATA_HASH).isEqualTo(hash));
+            return !embeddingStore.search(EmbeddingSearchRequest.builder().queryEmbedding(probe).filter(filter).maxResults(1).minScore(0.0).build()).matches().isEmpty();
+        } catch (RuntimeException e) {
+            filtersSupported = false;
+            LOGGER.log(Level.WARNING, "The EmbeddingStore does not support metadata filters, every file is ingested again at each start. Set rag.ingest.skip-unchanged=false to silence this.", e);
+            return false;
+        }
+    }
+
+    private void removeFromStore(final String source) {
+        if (!filtersSupported) { return; }
+        try {
+            embeddingStore.removeAll(MetadataFilterBuilder.metadataKey(METADATA_SOURCE).isEqualTo(source));
+        } catch (RuntimeException e) {
+            filtersSupported = false;
+            LOGGER.log(Level.WARNING, "The EmbeddingStore cannot remove segments by metadata, the segments of changed files are not replaced.", e);
+        }
+    }
+
+    private static String sha256(final Path file) throws IOException {
+        try (InputStream inputStream = Files.newInputStream(file)) {
+            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            final byte[]        buffer = new byte[8192];
+            int                 read;
+            while ((read = inputStream.read(buffer)) != -1) { digest.update(buffer, 0, read); }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
     }
 
     // Providers found through ServiceLoader come first, CDI beans last so that they can replace the built-in parsers
