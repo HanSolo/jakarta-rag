@@ -1,54 +1,47 @@
 # Draft issue for https://github.com/langchain4j/langchain4j-cdi
 
-**Title:** Proposal: zero-config RAG defaults and startup ingestion ("Easy RAG") for portable CDI
-
-*Review this draft before posting. Statements about langchain4j-cdi are based on its documentation page and a community article, not on its source code, so please check them against the repository first.*
+Uses the repository's feature request template (title prefix `[FEATURE] `). Statements about langchain4j-cdi below were checked against the source of the `main` branch zip (CLAUDE.md, `CdiLookupHelper`, `CommonAIServiceCreator`, `RegisterAIService`, the `*-car-booking` examples). Not yet tested: whether the prototype's default beans work with `"#default"` (see question 2).
 
 ---
 
-## Summary
+**Title:** [FEATURE] Zero-config RAG defaults and startup ingestion ("Easy RAG") for CDI
 
-Quarkus LangChain4j offers an "Easy RAG" experience: with an `EmbeddingModel` and an `EmbeddingStore` in place, a `RetrievalAugmentor` is wired automatically, and a few config keys ingest a folder of documents at startup. I would like to offer the same experience on any CDI 4.x server through langchain4j-cdi, and I have a working prototype.
+**Is your feature request related to a problem? Please describe.**
 
-## What exists today (as far as I can tell)
+RAG already works with langchain4j-cdi, but every application has to rebuild the same plumbing. All nine `*-car-booking` examples contain their own `DocRagIngestor` that produces an `EmbeddingModel` and an `InMemoryEmbeddingStore`, loads a folder with `TextDocumentParser` and ingests it with `DocumentSplitters.recursive(300, 30)`. The retriever is then declared as `dev.langchain4j.cdi.plugin.docRagRetriever.*` properties (`maxResults=3`, `minScore=0.6`, `lookup:@default` for store and model). Only plain text is supported, so a folder with PDF or Word files cannot be ingested without writing a parser mapping by hand. Quarkus LangChain4j has an "Easy RAG" extension for exactly this, and Spring AI has a comparable experience, so it is the main gap Jakarta EE developers notice.
 
-- RAG is possible with langchain4j-cdi: a `ContentRetriever` is configured under `dev.langchain4j.cdi.plugin.<beanName>` and attached to an AI service with the `contentRetrieverName` attribute of `@RegisterAIService`.
-- The application has to produce the `EmbeddingModel`, the `EmbeddingStore` and the ingestion code itself.
+**Describe the solution you'd like**
 
-## What the prototype adds
+An optional module, with no change to the existing modules, that offers the same experience on any CDI 4.x server. I have a working prototype (about ten small classes, only LangChain4j types, no own RAG abstraction):
 
-Two small modules (about five classes, no own RAG abstraction, only LangChain4j types):
+1. **Core extension (portable CDI extension).** If the application provides no `ContentRetriever` or `RetrievalAugmentor` bean, it registers defaults (`EmbeddingStoreContentRetriever` wrapped in `DefaultRetrievalAugmentor`), built from the `EmbeddingModel` and `EmbeddingStore<TextSegment>` beans found at runtime. User beans always win. Settings via MicroProfile Config: `rag.enabled`, `rag.max-results` (3), `rag.min-score`.
+2. **Easy RAG module.** Registers an in-memory store and the in-process all-MiniLM-L6-v2 model if the application has none, and ingests `rag.source.path` at startup (async). Keys: `rag.source.extensions`, `rag.segment.size` (300), `rag.segment.overlap` (30).
+3. **Per-extension parser SPI.** A `DocumentParserProvider` (file extensions → LangChain4j `DocumentParser`), found through ServiceLoader or a CDI bean. Plain text and Markdown are built in. PDF (PDFBox) and Word (Apache POI) are separate opt-in modules, each just a dependency.
 
-1. **Core extension (portable CDI extension).** If the application does not provide its own beans, it registers a default `ContentRetriever` and `RetrievalAugmentor`, built from the `EmbeddingModel` and `EmbeddingStore<TextSegment>` beans found at runtime. User beans always win. Settings come from MicroProfile Config (`rag.max-results`, `rag.min-score`, `rag.enabled`).
-2. **Easy RAG module.** Registers an in-memory `EmbeddingStore` and an in-process ONNX `EmbeddingModel` (all-MiniLM-L6-v2) if the application has none, and ingests the folder in `rag.source.path` at startup (async). Plain text and Markdown are built in, other formats are added through a small `DocumentParserProvider` interface (ServiceLoader or CDI bean) that maps file extensions to LangChain4j `DocumentParser`s, with an opt-in PDF module (PDFBox) as the first example. Keys: `rag.source.path`, `rag.source.extensions`, `rag.segment.size`, `rag.segment.overlap`.
+**Describe alternatives you've considered**
 
-## Evidence
+- Documenting the existing pattern (producers + `docRagRetriever` properties) and shipping `DocRagIngestor` as a library class instead of copying it into each example. Smaller, but it keeps the manual wiring.
+- A separate project outside langchain4j-cdi. I would rather not fragment the ecosystem.
+- Using Apache Tika for all formats: one dependency, but a large tree that can cause classloading problems on application servers, which is why the prototype keeps formats opt-in.
 
-The same unchanged WAR (JAX-RS resource, retrieval and an Ollama-backed AI service) was verified by hand on:
+**Additional context**
 
-- Payara Micro
-- Open Liberty 26.0.0.x (`webProfile-11.0` + `mpConfig-3.1`)
-- WildFly 41 (Galleon layers `jaxrs-server` + `microprofile-config`)
-- Eclipse GlassFish 8.0.3 (no extra configuration needed)
+Prototype: https://github.com/HanSolo/jakarta-rag (Apache-2.0). The same unchanged WAR (JAX-RS resource, retrieval, Ollama-backed AI service) passes a scripted smoke test on Payara Micro, Open Liberty 26.0.0.x (`webProfile-11.0` + `mpConfig-3.1`), WildFly 41 and GlassFish 8.0.3 with LangChain4j 1.18.1 (first verified with 1.0.1): search over Markdown, text, PDF and Word, and an LLM answer that is grounded in the documents, with a question outside them declined. `rag.min-score=0.6` filters unrelated questions, the same value as in your examples. Within one topic, unrelated segments can still pass the threshold. Not tested: Helidon and Quarkus.
 
-with LangChain4j 1.18.1 (first verified with 1.0.1). A scripted smoke test passes on all four: questions whose answers exist only in the sample documents (Markdown, text, PDF via PDFBox, Word via Apache POI) were answered correctly, and a question whose answer is not in the documents was declined. A relevance threshold (`rag.min-score=0.6`) filters unrelated questions, but within a topic unrelated segments can still pass, so the LLM has to ignore them.
+Open questions:
 
-Prototype: <link to repository or zip, to be added>
+1. **Scope.** Does this belong in langchain4j-cdi as new modules? CONTRIBUTING asks to discuss large features first, so I am asking before opening a PR.
+2. **Wiring.** `CdiLookupHelper` already resolves `"#default"` with `lookup.select(type)`, so `@RegisterAIService(retrievalAugmentorName = "#default")` should pick up the unnamed default beans of the prototype. I have not tested this yet. I do not propose changing the blank default (blank means "ignore"), because that would be a breaking change. Is explicit `"#default"` the intended way?
+3. **Config prefix.** `rag.*` (short, matches the Quarkus style) or the existing `dev.langchain4j.cdi.plugin.*` convention?
+4. **Mechanism.** Portable extension, or producers plus the existing SPI? The prototype uses a portable extension because it needs to register beans only when the application has none.
+5. **Dependencies.** CONTRIBUTING asks to avoid new dependencies. The core needs none beyond LangChain4j, and PDF/Word are opt-in modules. Is that acceptable, or should they live in a separate repository?
 
-## Open questions for the maintainers
+**Known limitations**
 
-1. Does this belong in langchain4j-cdi (new modules), or is a separate project better?
-2. How should the default beans fit the existing naming scheme? The defaults are currently unnamed `@Default` beans. Should they also be registered under a well-known name (for example `default`) so that `@RegisterAIService(contentRetrieverName = ...)` can use them, or should `@RegisterAIService` pick up a `RetrievalAugmentor` bean automatically?
-3. Should the config prefix be `rag.*` or follow the existing `dev.langchain4j.cdi.plugin.*` convention?
-4. Is a portable extension the right mechanism, or do you prefer producers and the existing SPI?
-5. Which document formats should ship by default? The prototype keeps the dependency tree small (plain text and Markdown built in, everything else as opt-in modules) on purpose, because large dependency trees such as Apache Tika's can cause classloading problems on application servers. Would you rather have the formats as part of langchain4j-cdi, or reuse the existing LangChain4j parser modules through a mapping like this?
+- Smoke test is script-based (no Arquillian/Testcontainers yet). Your integration test setup would be the right place for real tests.
+- PDF covers the text layer only (no OCR), Word covers `docx` and `doc`.
+- Ingestion reads the file system only, not the classpath.
+- Only the in-memory embedding store is provided by default.
+- `rag.min-score` has no default in the library, because it depends on the embedding model and the documents.
 
-## Known limitations
-
-- Tested with LangChain4j 1.18.1 and 1.0.1 on four servers through a smoke test script that starts each server by hand-written scripts, not through automated container tests (Arquillian or Testcontainers).
-- PDF covers the text layer only (no OCR); Word covers docx and doc. Other formats need their own parser module.
-- Ingestion reads from the file system only, not from the classpath.
-- Only the in-memory embedding store is provided by default. Other stores are left to the application.
-- `rag.min-score` has no default yet, because it depends on the embedding model and the documents.
-
-I am happy to turn this into a pull request in whatever shape you prefer.
+I am happy to turn this into a draft PR in whatever shape you prefer.
