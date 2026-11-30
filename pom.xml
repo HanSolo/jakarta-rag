@@ -14,6 +14,7 @@
         <module>rag-cdi-pdf</module>
         <module>rag-cdi-word</module>
         <module>rag-cdi-docling</module>
+        <module>rag-cdi-pgvector</module>
         <module>examples/payara-micro</module>
         <module>examples/liberty</module>
         <module>examples/wildfly</module>
@@ -113,6 +114,11 @@
             <dependency>
                 <groupId>eu.hansolo.rag</groupId>
                 <artifactId>rag-cdi-docling</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.hansolo.rag</groupId>
+                <artifactId>rag-cdi-pgvector</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

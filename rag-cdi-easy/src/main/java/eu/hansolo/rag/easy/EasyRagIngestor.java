@@ -64,6 +64,7 @@ public class EasyRagIngestor {
     @Inject private EmbeddingModel                   embeddingModel;
     @Inject private EmbeddingStore<TextSegment>      embeddingStore;
     @Inject private Instance<DocumentParserProvider> parserProviders;
+    @Inject private Instance<EasyRagExtension>       extension;
 
     private volatile boolean filtersSupported = true;
 
@@ -134,6 +135,7 @@ public class EasyRagIngestor {
         }
 
         EmbeddingStoreIngestor.builder().documentSplitter(DocumentSplitters.recursive(config.getSegmentSize(), config.getSegmentOverlap())).embeddingModel(embeddingModel).embeddingStore(embeddingStore).build().ingest(documents);
+        if (extension.isResolvable()) { extension.get().saveSnapshot(); }
         LOGGER.info("Ingested " + documents.size() + " document(s) from " + sourcePath.toAbsolutePath() + (skipped > 0 ? ", " + skipped + " unchanged document(s) were already in the store" : ""));
         return documents.size();
     }

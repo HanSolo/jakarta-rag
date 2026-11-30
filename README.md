@@ -13,6 +13,7 @@ A thin CDI layer that gives Jakarta EE applications an "Easy RAG" experience on 
 | `rag-cdi-pdf` | `eu.hansolo.rag.pdf` | Opt-in PDF support (text layer, via Apache PDFBox). Verified on all four servers. |
 | `rag-cdi-word` | `eu.hansolo.rag.word` | Opt-in Office support via Apache POI: Word (`docx`, `doc`, verified on all four servers), Excel (`xlsx`, `xls`) and PowerPoint (`pptx`, `ppt`) (verified on all four servers). The name says Word for historical reasons. |
 | `rag-cdi-docling` | `eu.hansolo.rag.docling` | Opt-in OCR and table support through a docling-serve instance (PDF, Word, Excel, PowerPoint and images). Active only if `rag.docling.url` is set. Verified on all four servers. |
+| `rag-cdi-pgvector` | `eu.hansolo.rag.pgvector` | Opt-in persistent store: PostgreSQL with pgvector, used with `rag.store.type=pgvector`. Restart test passed on Payara Micro, not yet on the other three. |
 | `examples/payara-micro` | `eu.hansolo.rag.demo` | WAR with `/api/rag/search` (retrieval only), `/api/rag/search-scored` (retrieval with scores and source file names) and `/api/rag/ask` (Ollama + RAG, the answer ends with the source files). Verified on Payara Micro. Also holds the smoke test. |
 | `examples/liberty` | – | No code. Runs the same WAR on Open Liberty (`server.xml` with `webProfile-11.0` and `mpConfig-3.1`). Verified. |
 | `examples/wildfly` | – | No code. Provisions a trimmed WildFly with Galleon and runs the same WAR. Verified. |
@@ -31,6 +32,8 @@ A thin CDI layer that gives Jakarta EE applications an "Easy RAG" experience on 
 | `rag.min-score` | – | Minimum similarity score |
 | `rag.ingest.on-startup` / `rag.ingest.async` | `true` / `true` | Ingestion behaviour |
 | `rag.ingest.skip-unchanged` | `true` | Do not ingest files again that are already in the store with the same content, replace the segments of changed files |
+| `rag.store.file` | none | File for a snapshot of the default in-memory store: loaded at startup, written after each ingestion that added documents |
+| `rag.store.type` | `in-memory` | `pgvector` uses the `rag-cdi-pgvector` module, any other value other than `in-memory` registers no store (yours or a module's is used) |
 
 Demo only: `demo.ollama.url` (default `http://localhost:11434`), `demo.ollama.model` (default `qwen3.8:27b`, must match the tag shown by `ollama list`).
 
@@ -128,7 +131,32 @@ Manual check: `curl -G "http://localhost:8080/rag-demo/api/rag/search" --data-ur
 
 ## Persistent embedding store
 
-The default store is in memory: everything is ingested again at every start and forgotten at shutdown. For anything real, produce your own `EmbeddingStore<TextSegment>` bean. Your bean wins, `rag-cdi-easy` registers its in-memory store only if the application has none. **Untested sketch** (the dependency `dev.langchain4j:langchain4j-pgvector` and the builder methods are from memory, check them against your LangChain4j version; all-MiniLM-L6-v2 vectors have 384 dimensions):
+The default store is in memory, so by default everything is ingested again at every start. Two ways to avoid that, both verified with `run-store-test.sh` on Payara Micro (not yet on the other three servers):
+
+**1. Snapshot file (no database).** Set `rag.store.file=/var/lib/myapp/rag-store.json` (environment variable `RAG_STORE_FILE`). The in-memory store is loaded from that file at startup and written to it after each ingestion that added documents (to a temporary file first, then moved, so a crash cannot leave a half written file). Together with the skip-unchanged check below, a restart parses and embeds only files that are new or changed. The snapshot holds the vectors of one embedding model: delete it when you change the model. It is a plain JSON file and grows with the documents, so this is for small and medium folders. A snapshot that cannot be read is logged and ignored, the store starts empty and everything is ingested again.
+
+**2. PostgreSQL with pgvector (`rag-cdi-pgvector`).** For real use. Add the module (`mvn clean package -Ppgvector` in the demo), start a database and configure it:
+
+```
+docker run -d --name rag-pg -e POSTGRES_PASSWORD=rag -e POSTGRES_DB=rag -p 5432:5432 pgvector/pgvector:pg17
+docker exec rag-pg psql -U postgres -d rag -c "CREATE EXTENSION IF NOT EXISTS vector"
+```
+
+```
+rag.store.type=pgvector
+rag.pgvector.host=localhost
+rag.pgvector.port=5432
+rag.pgvector.database=rag
+rag.pgvector.user=postgres
+rag.pgvector.password=rag
+rag.pgvector.table=rag_segments
+rag.pgvector.dimension=384
+rag.pgvector.create-table=true
+```
+
+Only the host is required, the values above are the defaults except for the password. The dimension must match the embedding model: 384 for the default all-MiniLM-L6-v2, set it if you use another model. The table is created if `create-table` is true. As environment variables: `RAG_STORE_TYPE=pgvector`, `RAG_PGVECTOR_HOST=localhost` and so on. The module registers its store only if your application has no `EmbeddingStore` of its own, and `rag-cdi-easy` registers no in-memory store while `rag.store.type` is something else than `in-memory`. The restart test checked that the second start finds the documents without ingesting again. It did not change a document between the starts, so replacing a **changed** file (which needs `removeAll(Filter)` in the store) is not verified for pgvector: if the store does not support it, the ingestor logs a warning and the changed file is added next to its old segments. The module depends on a beta artifact (`langchain4j-pgvector`).
+
+**Your own store:** produce your own `EmbeddingStore<TextSegment>` bean (for example Qdrant, Chroma or Elasticsearch from LangChain4j). Your bean wins over both. **Untested sketch** (builder methods from memory, check them against your LangChain4j version):
 
 ```java
 @ApplicationScoped
@@ -140,7 +168,9 @@ public class StoreProducer {
 }
 ```
 
-**Restarts and duplicates:** every segment gets the metadata `rag_source` (path of the file below `rag.source.path`) and `rag_hash` (SHA-256 of the file). At startup, a file whose path and hash are already in the store is skipped, and a changed file replaces its old segments, so restarting with a persistent store neither duplicates nor re-embeds anything. This needs a store that supports metadata filters and `removeAll(Filter)`. Verified with the in-memory store (container tests in `rag-cdi-weld-test`), not with a database store such as pgvector. If yours does not support them, the ingestor logs a warning and ingests everything again. Set `rag.ingest.skip-unchanged=false` to turn the check off. Segments of files that were **deleted** from the folder stay in the store, that case is not handled. Documents in a store from before this change have no hash and are ingested once more, so clear the old data first.
+**Testing the restart behaviour:** `./run-store-test.sh snapshot` or `./run-store-test.sh pgvector` (needs Docker and a WAR built with `-Ppgvector`) starts Payara Micro twice and checks that the second start finds the documents without ingesting anything. Payara Micro only.
+
+**Restarts and duplicates:** every segment gets the metadata `rag_source` (path of the file below `rag.source.path`) and `rag_hash` (SHA-256 of the file). At startup, a file whose path and hash are already in the store is skipped, and a changed file replaces its old segments, so restarting with a persistent store neither duplicates nor re-embeds anything. This needs a store that supports metadata filters and `removeAll(Filter)`. Verified with the in-memory store (container tests in `rag-cdi-weld-test`), not yet with a database store such as pgvector. If yours does not support them, the ingestor logs a warning and ingests everything again. Set `rag.ingest.skip-unchanged=false` to turn the check off. Segments of files that were **deleted** from the folder stay in the store, that case is not handled. Documents in a store from before this change have no hash and are ingested once more, so clear the old data first.
 
 ## Unit tests
 

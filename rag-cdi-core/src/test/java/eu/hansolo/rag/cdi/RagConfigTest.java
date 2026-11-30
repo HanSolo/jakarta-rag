@@ -26,6 +26,15 @@ class RagConfigTest {
         assertTrue(config.isIngestOnStartup());
         assertTrue(config.isIngestAsync());
         assertTrue(config.isIngestSkipUnchanged());
+        assertEquals("in-memory", config.getStoreType());
+        assertTrue(config.getStoreFile().isEmpty());
+    }
+
+    @Test
+    void storeSettingsAreRead() {
+        final RagConfig config = new RagConfig(new MapConfig(Map.of(RagConfig.KEY_STORE_TYPE, " PgVector ", RagConfig.KEY_STORE_FILE, "target/store.json")));
+        assertEquals("pgvector", config.getStoreType());
+        assertEquals(Path.of("target/store.json"), config.getStoreFile().orElseThrow());
     }
 
     @Test

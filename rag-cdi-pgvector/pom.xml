@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>eu.hansolo.rag</groupId>
+        <artifactId>rag-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>rag-cdi-pgvector</artifactId>
+    <name>Jakarta RAG - pgvector store</name>
+    <description>Opt-in module: keeps the segments in PostgreSQL with the pgvector extension instead of in memory, so that a restart neither loses nor re-embeds anything. Active with rag.store.type=pgvector.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>eu.hansolo.rag</groupId>
+            <artifactId>rag-cdi-core</artifactId>
+        </dependency>
+        <!-- TODO: untested. Beta artifact, the version comes from the langchain4j-bom -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-pgvector</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.platform</groupId>
+            <artifactId>jakarta.jakartaee-web-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.microprofile.config</groupId>
+            <artifactId>microprofile-config-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

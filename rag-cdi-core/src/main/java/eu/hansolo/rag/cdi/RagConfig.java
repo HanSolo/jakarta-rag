@@ -23,6 +23,8 @@ public final class RagConfig {
     public static final String  KEY_INGEST_ON_STARTUP     = "rag.ingest.on-startup";
     public static final String  KEY_INGEST_ASYNC          = "rag.ingest.async";
     public static final String  KEY_INGEST_SKIP_UNCHANGED = "rag.ingest.skip-unchanged";
+    public static final String  KEY_STORE_TYPE            = "rag.store.type";
+    public static final String  KEY_STORE_FILE            = "rag.store.file";
 
     public static final boolean DEFAULT_ENABLED               = true;
     public static final int     DEFAULT_MAX_RESULTS           = 3;
@@ -31,6 +33,7 @@ public final class RagConfig {
     public static final boolean DEFAULT_INGEST_ON_STARTUP     = true;
     public static final boolean DEFAULT_INGEST_ASYNC          = true;
     public static final boolean DEFAULT_INGEST_SKIP_UNCHANGED = true;
+    public static final String  STORE_TYPE_IN_MEMORY          = "in-memory";
 
     private final Config config;
 
@@ -65,5 +68,15 @@ public final class RagConfig {
     /**
      * @return true if files that are already in the store with the same content are not ingested again, and the segments of a changed file are replaced
      */
+    /**
+     * @return the kind of EmbeddingStore to register: "in-memory" (default) or the name of a store module such as "pgvector"
+     */
+    public String getStoreType() { return config.getOptionalValue(KEY_STORE_TYPE, String.class).map(String::trim).map(String::toLowerCase).filter(value -> !value.isEmpty()).orElse(STORE_TYPE_IN_MEMORY); }
+
+    /**
+     * @return the file in which the default in-memory store keeps its snapshot between restarts
+     */
+    public Optional<Path> getStoreFile() { return config.getOptionalValue(KEY_STORE_FILE, String.class).map(String::trim).filter(value -> !value.isEmpty()).map(Path::of); }
+
     public boolean isIngestSkipUnchanged() { return config.getOptionalValue(KEY_INGEST_SKIP_UNCHANGED, Boolean.class).orElse(DEFAULT_INGEST_SKIP_UNCHANGED); }
 }

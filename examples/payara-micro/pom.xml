@@ -72,5 +72,15 @@
                 </dependency>
             </dependencies>
         </profile>
+        <!-- mvn clean package -Ppgvector adds the PostgreSQL/pgvector store. It is used with rag.store.type=pgvector, see the README. Can be combined with the other profiles -->
+        <profile>
+            <id>pgvector</id>
+            <dependencies>
+                <dependency>
+                    <groupId>eu.hansolo.rag</groupId>
+                    <artifactId>rag-cdi-pgvector</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
     </profiles>
 </project>
