@@ -82,5 +82,15 @@
                 </dependency>
             </dependencies>
         </profile>
+        <!-- mvn clean package -Pjvector adds the embedded JVector store (the profile also adds the module to the build). Used with rag.store.type=jvector, see the README -->
+        <profile>
+            <id>jvector</id>
+            <dependencies>
+                <dependency>
+                    <groupId>eu.hansolo.rag</groupId>
+                    <artifactId>rag-cdi-jvector</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
     </profiles>
 </project>

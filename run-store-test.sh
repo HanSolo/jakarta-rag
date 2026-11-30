@@ -2,9 +2,10 @@
 # Restart test for the stores: starts Payara Micro, checks that the documents are found, stops it, starts it again and checks that the
 # second start did not ingest anything (it loaded the snapshot or found the segments in the database).
 #
-# Usage:   ./run-store-test.sh snapshot|pgvector
+# Usage:   ./run-store-test.sh snapshot|pgvector|jvector
 #   snapshot   rag.store.file=target/store-test/snapshot.json, the in-memory store is written to and loaded from that file
 #   pgvector   starts PostgreSQL with pgvector in Docker (image pgvector/pgvector:pg17, port 5432), needs "mvn clean package -Ppgvector"
+#   jvector    embedded JVector index in target/store-test/jvector/, needs "mvn clean package -Pjvector"
 #
 # Needs a WAR (examples/payara-micro/target/rag-demo.war) and PAYARA_MICRO_JAR or PAYARA_HOME (see start-payara.sh).
 # Options: WAIT_SECONDS=300 (how long to wait for the documents after each start), PG_PORT=5432
@@ -16,8 +17,8 @@ cd "$(dirname "$0")"
 
 MODE="${1:-}"
 case "$MODE" in
-    snapshot|pgvector) ;;
-    *) echo "Usage: $0 snapshot|pgvector" >&2; exit 2 ;;
+    snapshot|pgvector|jvector) ;;
+    *) echo "Usage: $0 snapshot|pgvector|jvector" >&2; exit 2 ;;
 esac
 
 WAIT_SECONDS="${WAIT_SECONDS:-300}"
@@ -34,6 +35,10 @@ if [[ ! -f "$DEMO_WAR" ]]; then
 fi
 if [[ "$MODE" == "pgvector" ]] && ! unzip -l "$DEMO_WAR" | grep -qi "rag-cdi-pgvector"; then
     echo "$DEMO_WAR has no pgvector module. Build it with: mvn clean package -Ppgvector" >&2
+    exit 1
+fi
+if [[ "$MODE" == "jvector" ]] && ! unzip -l "$DEMO_WAR" | grep -qi "rag-cdi-jvector"; then
+    echo "$DEMO_WAR has no JVector module. Build it with: mvn clean package -Pjvector" >&2
     exit 1
 fi
 if curl -s -o /dev/null "http://localhost:8080/"; then
@@ -58,6 +63,9 @@ trap cleanup EXIT
 if [[ "$MODE" == "snapshot" ]]; then
     rm -f target/store-test/snapshot.json target/store-test/snapshot.json.tmp
     export RAG_STORE_FILE="$(pwd)/target/store-test/snapshot.json"
+elif [[ "$MODE" == "jvector" ]]; then
+    rm -rf target/store-test/jvector
+    export RAG_STORE_TYPE=jvector RAG_JVECTOR_PATH="$(pwd)/target/store-test/jvector/index"
 else
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     echo "Starting PostgreSQL with pgvector..."

@@ -28,6 +28,8 @@
         <langchain4j.version>1.18.1</langchain4j.version>
         <!-- Must match the docling-serve-api version that langchain4j-document-parser-docling brings in: check with "mvn dependency:tree -pl rag-cdi-docling" -->
         <docling-serve-client.version>0.5.2</docling-serve-client.version>
+        <!-- Community module, not in the langchain4j-bom. Only used with -Pjvector. The version is the one seen in the docs, check it against langchain4j.version -->
+        <langchain4j-community-jvector.version>1.14.0-beta24</langchain4j-community-jvector.version>
         <jakartaee.version>11.0.0</jakartaee.version>
         <microprofile.config.version>3.1</microprofile.config.version>
         <junit.version>5.11.4</junit.version>
@@ -59,6 +61,13 @@
             <id>weld</id>
             <modules>
                 <module>rag-cdi-weld-test</module>
+            </modules>
+        </profile>
+        <!-- mvn -Pjvector adds the JVector store module. Off by default because it uses a community artifact that is not in the langchain4j-bom. -->
+        <profile>
+            <id>jvector</id>
+            <modules>
+                <module>rag-cdi-jvector</module>
             </modules>
         </profile>
     </profiles>
@@ -119,6 +128,11 @@
             <dependency>
                 <groupId>eu.hansolo.rag</groupId>
                 <artifactId>rag-cdi-pgvector</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.hansolo.rag</groupId>
+                <artifactId>rag-cdi-jvector</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>
