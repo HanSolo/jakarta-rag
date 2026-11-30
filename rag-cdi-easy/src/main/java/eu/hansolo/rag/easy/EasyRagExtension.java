@@ -60,6 +60,9 @@ public class EasyRagExtension implements Extension {
         }
 
         if (!hasEmbeddingModel) {
+            if (hasEmbeddingStore) {
+                LOGGER.warning("The application provides its own EmbeddingStore but no EmbeddingModel, so the default in-process model all-MiniLM-L6-v2 (384 dimensions) is used. If the store already holds vectors from another model, produce that EmbeddingModel as a CDI bean: vectors of different models can not be compared and searches return wrong results without an error.");
+            }
             LOGGER.info("Registering default in-process EmbeddingModel (all-MiniLM-L6-v2)");
             event.<EmbeddingModel>addBean().beanClass(AllMiniLmL6V2EmbeddingModel.class).types(EmbeddingModel.class, Object.class).scope(ApplicationScoped.class).qualifiers(Default.Literal.INSTANCE, Any.Literal.INSTANCE).createWith(creationalContext -> new AllMiniLmL6V2EmbeddingModel());
         }

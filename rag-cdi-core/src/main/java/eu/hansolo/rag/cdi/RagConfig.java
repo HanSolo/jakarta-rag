@@ -23,6 +23,7 @@ public final class RagConfig {
     public static final String  KEY_INGEST_ON_STARTUP     = "rag.ingest.on-startup";
     public static final String  KEY_INGEST_ASYNC          = "rag.ingest.async";
     public static final String  KEY_INGEST_SKIP_UNCHANGED = "rag.ingest.skip-unchanged";
+    public static final String  KEY_EMBEDDING_ID          = "rag.embedding.id";
     public static final String  KEY_STORE_TYPE            = "rag.store.type";
     public static final String  KEY_STORE_FILE            = "rag.store.file";
 
@@ -68,6 +69,11 @@ public final class RagConfig {
     /**
      * @return true if files that are already in the store with the same content are not ingested again, and the segments of a changed file are replaced
      */
+    /**
+     * @return a name for the embedding model that replaces the fingerprint the ingestor computes itself. Change it to force all files to be embedded again.
+     */
+    public Optional<String> getEmbeddingId() { return config.getOptionalValue(KEY_EMBEDDING_ID, String.class).map(String::trim).filter(value -> !value.isEmpty()); }
+
     /**
      * @return the kind of EmbeddingStore to register: "in-memory" (default) or the name of a store module such as "pgvector"
      */

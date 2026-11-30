@@ -25,6 +25,7 @@ import javax.naming.NamingException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -50,9 +51,9 @@ import java.util.stream.Stream;
  * formats come from modules such as rag-cdi-pdf or from your own DocumentParserProvider (ServiceLoader or CDI bean).
  * A file that cannot be parsed is skipped with a warning, the other files are still ingested.
  *
- * Every segment gets the metadata "rag_source" (path of the file below rag.source.path) and "rag_hash" (SHA-256 of the file). Unless
- * rag.ingest.skip-unchanged=false, a file whose path and hash are already in the store is not ingested again, and the segments of a
- * file that has changed are replaced. This makes a restart with a persistent EmbeddingStore cheap and avoids duplicates. It needs
+ * Every segment gets the metadata "rag_source" (path of the file below rag.source.path), "rag_hash" (SHA-256 of the file) and "rag_model"
+ * (a fingerprint of the EmbeddingModel, see modelFingerprint). Unless rag.ingest.skip-unchanged=false, a file whose path, hash and model
+ * are already in the store is not ingested again, and the segments of a file that has changed, or that were embedded with another model, are replaced. This makes a restart with a persistent EmbeddingStore cheap and avoids duplicates. It needs
  * a store that supports metadata filters (all common ones do). Segments of files that were deleted are not removed.
  */
 @ApplicationScoped
@@ -60,6 +61,8 @@ public class EasyRagIngestor {
     private static final Logger LOGGER          = Logger.getLogger(EasyRagIngestor.class.getName());
     public  static final String METADATA_SOURCE = "rag_source";
     public  static final String METADATA_HASH   = "rag_hash";
+    public  static final String METADATA_MODEL  = "rag_model";
+    private static final String PROBE_TEXT      = "rag";
 
     @Inject private EmbeddingModel                   embeddingModel;
     @Inject private EmbeddingStore<TextSegment>      embeddingStore;
@@ -106,17 +109,16 @@ public class EasyRagIngestor {
         final boolean        skipUnchanged = config.isIngestSkipUnchanged();
         final List<Document> documents     = new ArrayList<>();
         int                  skipped       = 0;
-        Embedding            probe         = null;
+        final Embedding      probe         = embeddingModel.embed(PROBE_TEXT).content();
+        final String         modelId       = config.getEmbeddingId().orElseGet(() -> modelFingerprint(probe.vector()));
+        LOGGER.info("Using EmbeddingModel " + embeddingModel.getClass().getName() + ", " + probe.dimension() + " dimensions, model id " + modelId + (config.getEmbeddingId().isPresent() ? " (from rag.embedding.id)" : " (fingerprint)"));
         for (Path file : files) {
             try {
                 final String source = sourcePath.relativize(file).toString().replace('\\', '/');
                 final String hash   = sha256(file);
-                if (skipUnchanged) {
-                    if (probe == null) { probe = embeddingModel.embed("rag").content(); }
-                    if (isInStore(probe, source, hash)) { skipped++; continue; }
-                }
+                if (skipUnchanged && isInStore(probe, source, hash, modelId)) { skipped++; continue; }
                 final Document document = FileSystemDocumentLoader.loadDocument(file, registry.find(DocumentParserRegistry.extensionOf(file)).orElseThrow());
-                document.metadata().put(METADATA_SOURCE, source).put(METADATA_HASH, hash);
+                document.metadata().put(METADATA_SOURCE, source).put(METADATA_HASH, hash).put(METADATA_MODEL, modelId);
                 // Parsing worked, so the old segments of an earlier version of this file can go
                 if (skipUnchanged) { removeFromStore(source); }
                 documents.add(document);
@@ -140,10 +142,27 @@ public class EasyRagIngestor {
         return documents.size();
     }
 
-    private boolean isInStore(final Embedding probe, final String source, final String hash) {
+    /**
+     * Describes the embedding model by what it does, not by its class: the dimension plus the signs of the first components of the vector
+     * for a fixed text. Two models of the same class with another model name give another fingerprint, the same model gives the same one
+     * on every start and on every server. Components close to zero are ignored, so that tiny differences between runs do not matter.
+     * Set rag.embedding.id to use your own name instead.
+     */
+    static String modelFingerprint(final float[] vector) {
+        final StringBuilder signs = new StringBuilder();
+        for (int i = 0; i < Math.min(64, vector.length); i++) { signs.append(vector[i] > 0.02f ? '+' : vector[i] < -0.02f ? '-' : '.'); }
+        try {
+            final byte[] digest = MessageDigest.getInstance("SHA-256").digest(signs.toString().getBytes(StandardCharsets.UTF_8));
+            return "d" + vector.length + "-" + HexFormat.of().formatHex(digest, 0, 6);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
+    }
+
+    private boolean isInStore(final Embedding probe, final String source, final String hash, final String modelId) {
         if (!filtersSupported) { return false; }
         try {
-            final Filter filter = MetadataFilterBuilder.metadataKey(METADATA_SOURCE).isEqualTo(source).and(MetadataFilterBuilder.metadataKey(METADATA_HASH).isEqualTo(hash));
+            final Filter filter = MetadataFilterBuilder.metadataKey(METADATA_SOURCE).isEqualTo(source).and(MetadataFilterBuilder.metadataKey(METADATA_HASH).isEqualTo(hash)).and(MetadataFilterBuilder.metadataKey(METADATA_MODEL).isEqualTo(modelId));
             return !embeddingStore.search(EmbeddingSearchRequest.builder().queryEmbedding(probe).filter(filter).maxResults(1).minScore(0.0).build()).matches().isEmpty();
         } catch (RuntimeException e) {
             filtersSupported = false;

@@ -28,6 +28,13 @@ class RagConfigTest {
         assertTrue(config.isIngestSkipUnchanged());
         assertEquals("in-memory", config.getStoreType());
         assertTrue(config.getStoreFile().isEmpty());
+        assertTrue(config.getEmbeddingId().isEmpty());
+    }
+
+    @Test
+    void embeddingIdIsRead() {
+        assertEquals("openai-3-small", new RagConfig(new MapConfig(Map.of(RagConfig.KEY_EMBEDDING_ID, " openai-3-small "))).getEmbeddingId().orElseThrow());
+        assertTrue(new RagConfig(new MapConfig(Map.of(RagConfig.KEY_EMBEDDING_ID, "  "))).getEmbeddingId().isEmpty());
     }
 
     @Test
